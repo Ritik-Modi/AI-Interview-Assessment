@@ -1,0 +1,66 @@
+/* ============================================================
+   InterviewAI — Color tokens
+   A near-black shadcn base with restrained "dark glass" surfaces.
+   Surfaces are translucent white over the base, lit by faint glows.
+   ============================================================ */
+:root {
+  /* ---- Base / canvas ---- */
+  --bg: #09090b;               /* near-black shadcn canvas */
+  --bg-raise: #0e0e12;         /* very slightly raised opaque panel */
+  --bg-sunken: #060608;        /* code wells, inset areas */
+
+  /* ---- Glass surfaces (translucent white over --bg) ---- */
+  --glass: rgba(255,255,255,.045);   /* default card fill */
+  --glass-2: rgba(255,255,255,.025); /* hover / secondary fill */
+  --glass-3: rgba(255,255,255,.07);  /* active / icon tile fill */
+  --glass-hover: rgba(255,255,255,.06);
+
+  /* ---- Strokes / hairlines ---- */
+  --stroke: rgba(255,255,255,.12);       /* primary 1px border */
+  --stroke-soft: rgba(255,255,255,.07);  /* subtle divider / card edge */
+  --stroke-strong: rgba(255,255,255,.18);
+
+  /* ---- Foreground / text ---- */
+  --foreground: #fafafa;            /* hsl(0 0% 98%) — headings, primary text */
+  --muted-foreground: #a1a1aa;      /* hsl(240 5% 65%) — secondary text */
+  --subtle-foreground: #71717a;     /* hsl(240 4% 46%) — captions, meta */
+  --faint-foreground: #52525b;      /* line numbers, disabled */
+
+  /* ---- Primary (shadcn: near-white on dark) ---- */
+  --primary: #fafafa;
+  --primary-foreground: #18181b;
+  --primary-hover: #e7e7e9;
+
+  /* ---- Brand accents ---- */
+  --accent-blue: #3b82f6;
+  --accent-violet: #7c5cff;
+  --accent-cyan: #3ad0e0;
+  --accent-gradient: linear-gradient(140deg, #3b82f6, #7c5cff);   /* @kind color */ /* logo */
+  --orb-gradient: linear-gradient(135deg, #2f6fde, #3ad0e0);      /* @kind color */ /* AI voice orb */
+  --logo-glow: 0 4px 14px rgba(94,92,255,.45);
+
+  /* ---- Semantic ---- */
+  --success: #43cf80;              /* hsl(142 64% 56%) — high score, passing */
+  --success-bg: rgba(67,207,128,.15);
+  --success-stroke: rgba(67,207,128,.30);
+
+  --warning: #f6b03c;              /* hsl(38 92% 60%) — mid score */
+  --warning-bg: rgba(246,176,60,.15);
+  --warning-stroke: rgba(246,176,60,.30);
+
+  --danger: #e9685f;               /* end-call / destructive */
+  --danger-bg: rgba(233,104,95,.15);
+  --danger-stroke: rgba(233,104,95,.32);
+
+  --info: #5cc5e0;                 /* AI / voice activity accent */
+  --info-bg: rgba(92,197,224,.14);
+  --info-stroke: rgba(92,197,224,.30);
+
+  /* ---- Component aliases ---- */
+  --surface-card: var(--glass);
+  --surface-tile: var(--glass-3);
+  --text-body: var(--foreground);
+  --text-muted: var(--muted-foreground);
+  --border-card: var(--stroke-soft);
+  --border-control: var(--stroke);
+}

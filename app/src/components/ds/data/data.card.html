@@ -1,0 +1,52 @@
+<!-- @dsCard group="Components" viewport="700x200" name="Data — StatCard, ScoreBadge, Pill" subtitle="Metric tiles, score pills, filter chips" -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<link rel="stylesheet" href="../../styles.css">
+<style>
+  html,body{margin:0}
+  body{background:#09090b;color:var(--foreground);font-family:var(--font-sans);position:relative;overflow:hidden}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:var(--page-glow)}
+  .wrap{position:relative;z-index:1;padding:24px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px}
+  .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .lbl{font-size:11px;font-weight:500;color:var(--muted-foreground);text-transform:uppercase;letter-spacing:.04em;margin:0 0 10px}
+</style>
+</head>
+<body>
+<div id="root" class="wrap"></div>
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js"></script>
+<script type="text/babel">
+  const { StatCard, ScoreBadge, Pill } = window.InterviewAIDesignSystem_4cc577;
+  function Demo(){
+    return (
+      <div>
+        <p className="lbl">Stat cards</p>
+        <div className="grid">
+          <StatCard label="Total interviews" value="7" trend={{delta:'+2',label:'from last month'}} />
+          <StatCard label="Average score" value="3.9" trend={{delta:'+0.8',label:'last 30 days'}} />
+          <StatCard label="Best score" value="4.5" trend="Coding · Backend" />
+        </div>
+        <p className="lbl">Score badges &amp; filter pills</p>
+        <div className="row">
+          <ScoreBadge score={4.5} />
+          <ScoreBadge score={3.4} />
+          <ScoreBadge score={2.1} />
+          <span style={{width:14}}></span>
+          <Pill interactive active>All</Pill>
+          <Pill interactive>Coding</Pill>
+          <Pill interactive>Technical screen</Pill>
+          <Pill>hash-maps</Pill>
+          <Pill>edge-cases</Pill>
+        </div>
+      </div>
+    );
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<Demo/>);
+</script>
+</body>
+</html>
