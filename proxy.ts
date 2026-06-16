@@ -4,6 +4,7 @@ const isPublicRoute = createRouteMatcher([
   '/',
   '/sign-in(.*)',
   '/sign-up(.*)',
+  '/api/webhooks(.*)', // webhooks authenticate via signature, not Clerk session
 ])
 
 export default clerkMiddleware(async (auth, req) => {
