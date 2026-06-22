@@ -20,6 +20,13 @@ const serverSchema = z.object({
   // Clerk
   CLERK_SECRET_KEY: z.string().min(1),
   CLERK_WEBHOOK_SIGNING_SECRET: z.string().min(1),
+  // Cloudflare R2 (S3-compatible)
+  R2_ACCOUNT_ID: z.string().min(1),
+  R2_ACCESS_KEY_ID: z.string().min(1),
+  R2_SECRET_ACCESS_KEY: z.string().min(1),
+  R2_BUCKET_NAME: z.string().min(1),
+  // OpenAI (embeddings + resume summarization)
+  OPENAI_API_KEY: z.string().min(1),
 });
 
 const publicSchema = z.object({

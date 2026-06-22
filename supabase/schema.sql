@@ -70,9 +70,11 @@ create table if not exists problems (
   tags        text[] not null default '{}',      -- ['arrays','sliding-window']
   roles       text[] not null default '{}',      -- ['frontend','backend','swe']
   test_cases  jsonb  not null default '[]'::jsonb,-- [{input, expected_output}]
-  source      text,                              -- 'codeforces' | 'github' | 'custom'
-  embedding   vector(512),                       -- truncated text-embedding-3-small
-  created_at  timestamptz not null default now()
+  source        text,                              -- 'codeforces' | 'github' | 'custom'
+  solution_code text,                              -- reference solution (GitHub datasets)
+  language      text,                              -- primary language (e.g. 'python')
+  embedding     vector(512),                       -- truncated text-embedding-3-small
+  created_at    timestamptz not null default now()
 );
 
 -- GIN indexes for the keyword/array filters in Hybrid RAG
@@ -205,6 +207,21 @@ language sql stable as $$
   order by p.embedding <=> query_embedding
   limit match_count;
 $$;
+
+-- =====================================================================
+-- user_problem_history  — tracks which problems a user has seen/attempted
+-- =====================================================================
+create table if not exists user_problem_history (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     text not null references users(id) on delete cascade,
+  problem_id  uuid not null references problems(id) on delete cascade,
+  attempted_at timestamptz not null default now(),
+  completed   boolean not null default false,
+  score       int check (score is null or score between 0 and 100),
+  unique (user_id, problem_id)
+);
+create index if not exists idx_uph_user on user_problem_history(user_id);
+create index if not exists idx_uph_problem on user_problem_history(problem_id);
 
 -- =====================================================================
 -- Notes

@@ -37,6 +37,135 @@ export type UsersInsert = {
 
 export type UsersUpdate = Partial<Omit<UsersInsert, 'id'>>;
 
+// ─── resumes ────────────────────────────────────────────────────────────
+export type ResumesRow = {
+  id: string;          // uuid
+  user_id: string;     // Clerk user id
+  r2_key: string;      // object key in Cloudflare R2
+  file_name: string | null;
+  parsed_text: string | null;
+  summary: string | null;    // ~500-token LLM summary for system prompt
+  skills: string[] | null;
+  created_at: string;
+};
+
+export type ResumesInsert = {
+  id?: string;
+  user_id: string;
+  r2_key: string;
+  file_name?: string | null;
+  parsed_text?: string | null;
+  summary?: string | null;
+  skills?: string[] | null;
+  created_at?: string;
+};
+
+export type ResumesUpdate = Partial<Omit<ResumesInsert, 'id' | 'user_id'>>;
+
+// ─── problems ───────────────────────────────────────────────────────────
+export type ProblemsRow = {
+  id: string;          // uuid
+  title: string;
+  description: string;
+  difficulty: ProblemDifficulty;
+  tags: string[];
+  roles: string[];
+  test_cases: { input: string; expected_output: string }[];
+  source: string | null;
+  external_id: string | null;
+  url: string | null;
+  created_at: string;
+};
+
+export type ProblemsInsert = {
+  id?: string;
+  title: string;
+  description: string;
+  difficulty: ProblemDifficulty;
+  tags?: string[];
+  roles?: string[];
+  test_cases?: { input: string; expected_output: string }[];
+  source?: string | null;
+  external_id?: string | null;
+  url?: string | null;
+  created_at?: string;
+};
+
+export type ProblemsUpdate = Partial<Omit<ProblemsInsert, 'id'>>;
+
+// ─── user_problem_history ──────────────────────────────────────────────
+export type UserProblemHistoryRow = {
+  id: string;
+  user_id: string;
+  problem_id: string;
+  attempted_at: string;
+  completed: boolean;
+  score: number | null;
+};
+
+export type UserProblemHistoryInsert = {
+  id?: string;
+  user_id: string;
+  problem_id: string;
+  attempted_at?: string;
+  completed?: boolean;
+  score?: number | null;
+};
+
+export type UserProblemHistoryUpdate = Partial<Omit<UserProblemHistoryInsert, 'id'>>;
+
+// ─── interviews ────────────────────────────────────────────────────────
+export type InterviewsRow = {
+  id: string;
+  user_id: string;
+  type: InterviewType;
+  role: string;
+  problem_id: string | null;
+  resume_id: string | null;
+  status: InterviewStatus;
+  score: number | null;
+  started_at: string;
+  ended_at: string | null;
+  created_at: string;
+};
+
+export type InterviewsInsert = {
+  id?: string;
+  user_id: string;
+  type: InterviewType;
+  role: string;
+  problem_id?: string | null;
+  resume_id?: string | null;
+  status?: InterviewStatus;
+  score?: number | null;
+  started_at?: string;
+  ended_at?: string | null;
+  created_at?: string;
+};
+
+export type InterviewsUpdate = Partial<Omit<InterviewsInsert, 'id' | 'user_id'>>;
+
+// ─── transcripts ───────────────────────────────────────────────────────
+export type TranscriptsRow = {
+  id: string;
+  interview_id: string;
+  turn_index: number;
+  speaker: SpeakerRole;
+  text: string;
+  created_at: string;
+};
+
+export type TranscriptsInsert = {
+  id?: string;
+  interview_id: string;
+  turn_index: number;
+  speaker: SpeakerRole;
+  text: string;
+  created_at?: string;
+};
+
+export type TranscriptsUpdate = Partial<Omit<TranscriptsInsert, 'id'>>;
+
 export type Database = {
   public: {
     Tables: {
@@ -46,8 +175,36 @@ export type Database = {
         Update: UsersUpdate;
         Relationships: [];
       };
-      // Other tables (resumes, problems, interviews, transcripts,
-      // code_submissions, feedback) will be added as those layers land.
+      resumes: {
+        Row: ResumesRow;
+        Insert: ResumesInsert;
+        Update: ResumesUpdate;
+        Relationships: [];
+      };
+      problems: {
+        Row: ProblemsRow;
+        Insert: ProblemsInsert;
+        Update: ProblemsUpdate;
+        Relationships: [];
+      };
+      user_problem_history: {
+        Row: UserProblemHistoryRow;
+        Insert: UserProblemHistoryInsert;
+        Update: UserProblemHistoryUpdate;
+        Relationships: [];
+      };
+      interviews: {
+        Row: InterviewsRow;
+        Insert: InterviewsInsert;
+        Update: InterviewsUpdate;
+        Relationships: [];
+      };
+      transcripts: {
+        Row: TranscriptsRow;
+        Insert: TranscriptsInsert;
+        Update: TranscriptsUpdate;
+        Relationships: [];
+      };
     };
     Views: { [_ in never]: never };
     Functions: { [_ in never]: never };

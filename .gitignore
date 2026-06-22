@@ -45,3 +45,6 @@ Thumbs.db
 /coverage
 
 _temp_*
+
+# GitHub problem datasets (cloned at seed time)
+/data/

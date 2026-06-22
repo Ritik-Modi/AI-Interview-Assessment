@@ -1,0 +1,60 @@
+import { requireUserId } from '@/app/src/lib/auth';
+import {
+  createInterview,
+  listInterviewsByUser,
+} from '@/app/src/lib/db/interviews';
+import type { InterviewType } from '@/app/src/lib/supabase/types';
+
+export const runtime = 'nodejs';
+
+const VALID_TYPES: InterviewType[] = ['technical_screen', 'coding'];
+
+export async function POST(req: Request): Promise<Response> {
+  try {
+    const userId = await requireUserId();
+    const body = await req.json();
+
+    const type: InterviewType = body.type;
+    if (!VALID_TYPES.includes(type)) {
+      return Response.json(
+        { error: `type must be one of: ${VALID_TYPES.join(', ')}` },
+        { status: 400 },
+      );
+    }
+
+    const role: string = body.role;
+    if (!role || typeof role !== 'string') {
+      return Response.json({ error: 'role is required' }, { status: 400 });
+    }
+
+    const interview = await createInterview({
+      user_id: userId,
+      type,
+      role,
+      problem_id: body.problemId ?? null,
+      resume_id: body.resumeId ?? null,
+    });
+
+    return Response.json({ interview }, { status: 201 });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    if (message.includes('Unauthorized')) {
+      return Response.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    return Response.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function GET(): Promise<Response> {
+  try {
+    const userId = await requireUserId();
+    const interviews = await listInterviewsByUser(userId);
+    return Response.json({ interviews });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    if (message.includes('Unauthorized')) {
+      return Response.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    return Response.json({ error: message }, { status: 500 });
+  }
+}
