@@ -5,6 +5,7 @@ import { dark } from '@clerk/ui/themes'
 
 import "./globals.css";
 import "@/app/src/styles/styles.css";
+import { ToastProvider } from "@/app/src/components/ds/feedback/Toast";
 
 const inter = Inter({
   variable: "--font-sans",
@@ -45,7 +46,9 @@ export default function RootLayout({
             },
           }}
         >
-          {children}
+          <ToastProvider>
+            {children}
+          </ToastProvider>
         </ClerkProvider>
       </body>
     </html>

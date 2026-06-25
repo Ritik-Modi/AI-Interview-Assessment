@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useUser, UserButton } from '@clerk/nextjs'
 import { Logo } from '@/app/src/components/ds/brand/Logo'
@@ -90,6 +91,25 @@ const FEATURES = [
 export default function TechnicalScreenPage() {
   const router = useRouter()
   const { user } = useUser()
+  const [starting, setStarting] = useState(false)
+
+  async function handleStart() {
+    setStarting(true)
+    try {
+      const res = await fetch('/api/interviews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'technical_screen', role: 'swe' }),
+      })
+      if (!res.ok) throw new Error('Failed to create interview')
+      const { interview } = await res.json()
+      router.push(
+        `/interview/session?type=technical_screen&role=swe&interviewId=${interview.id}`,
+      )
+    } catch {
+      setStarting(false)
+    }
+  }
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg)', position: 'relative' }}>
@@ -245,11 +265,10 @@ export default function TechnicalScreenPage() {
             <Button
               variant="glass"
               size="md"
-              onClick={() =>
-                router.push('/interview/session?type=technical_screen&role=swe')
-              }
+              disabled={starting}
+              onClick={handleStart}
             >
-              Start session
+              {starting ? 'Starting…' : 'Start session'}
             </Button>
             <Button variant="ghost" size="md" onClick={() => router.push('/dashboard')}>
               View Previous Interviews

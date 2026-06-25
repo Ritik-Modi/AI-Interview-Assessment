@@ -40,6 +40,25 @@ export default function CodingInterviewPage() {
   const { user } = useUser()
   const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium')
   const [useResume, setUseResume] = useState(true)
+  const [starting, setStarting] = useState(false)
+
+  async function handleStart() {
+    setStarting(true)
+    try {
+      const res = await fetch('/api/interviews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'coding', role: 'swe' }),
+      })
+      if (!res.ok) throw new Error('Failed to create interview')
+      const { interview } = await res.json()
+      const params = new URLSearchParams({ difficulty, role: 'swe', interviewId: interview.id })
+      if (useResume) params.set('useResume', '1')
+      router.push(`/coding/session?${params.toString()}`)
+    } catch {
+      setStarting(false)
+    }
+  }
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg)', position: 'relative' }}>
@@ -252,13 +271,10 @@ export default function CodingInterviewPage() {
             <Button
               variant="primary"
               size="md"
-              onClick={() => {
-                const params = new URLSearchParams({ difficulty, role: 'swe' })
-                if (useResume) params.set('useResume', '1')
-                router.push(`/coding/session?${params.toString()}`)
-              }}
+              disabled={starting}
+              onClick={handleStart}
             >
-              Start session
+              {starting ? 'Starting…' : 'Start session'}
             </Button>
             <Button variant="ghost" size="md" onClick={() => router.push('/dashboard')}>
               View Previous Interviews

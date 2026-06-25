@@ -1,11 +1,14 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
+import dynamic from 'next/dynamic'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Card } from '@/app/src/components/ds/core/Card'
 import { Button } from '@/app/src/components/ds/core/Button'
 import { IconButton } from '@/app/src/components/ds/core/IconButton'
 import { VoiceChip } from '@/app/src/components/ds/feedback/VoiceChip'
+
+const CodeEditor = dynamic(() => import('@/app/src/components/CodeEditor'), { ssr: false })
 
 /* ─── Types ─── */
 interface CodingProblem {
@@ -98,25 +101,9 @@ export default function CodingSessionPage() {
   const role = searchParams.get('role') || 'swe'
 
   useEffect(() => {
-    let cancelled = false
-    async function startSession() {
-      try {
-        const res = await fetch('/api/interviews', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ type: 'coding', role }),
-        })
-        if (!cancelled && res.ok) {
-          const { interview } = await res.json()
-          setInterviewId(interview.id)
-        }
-      } catch {
-        // best-effort
-      }
-    }
-    startSession()
-    return () => { cancelled = true }
-  }, [role])
+    const id = searchParams.get('interviewId')
+    if (id) setInterviewId(id)
+  }, [searchParams])
 
   const saveTranscriptTurn = useCallback(
     async (speaker: 'ai' | 'user' | 'system', text: string) => {
@@ -152,6 +139,17 @@ export default function CodingSessionPage() {
   const [error, setError] = useState<string | null>(null)
 
   const [code, setCode] = useState('')
+  const [language, setLanguage] = useState('python')
+  const [runOutput, setRunOutput] = useState<{
+    stdout: string
+    stderr: string
+    exitCode?: number
+    testResults?: { input: string; expected: string; actual: string; passed: boolean }[]
+    testsPassed?: number
+    testsTotal?: number
+    allPassed?: boolean
+  } | null>(null)
+  const [running, setRunning] = useState(false)
   const [hint, setHint] = useState<string | null>(null)
   const [hintLoading, setHintLoading] = useState(false)
   const [evaluation, setEvaluation] = useState<{
@@ -196,6 +194,7 @@ export default function CodingSessionPage() {
     setCode('')
     setHint(null)
     setEvaluation(null)
+    setRunOutput(null)
   }, [currentIndex])
 
   const requestHint = useCallback(async () => {
@@ -222,6 +221,35 @@ export default function CodingSessionPage() {
     }
   }, [currentProblem, code, hint, hintLoading])
 
+  const runCode = useCallback(async () => {
+    if (!currentProblem || running) return
+    setRunning(true)
+    setRunOutput(null)
+    try {
+      const res = await fetch('/api/problems/execute', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code,
+          language,
+          problemId: currentProblem.id,
+          interviewId,
+        }),
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setRunOutput(data)
+      } else {
+        const err = await res.json().catch(() => ({ error: 'Execution failed' }))
+        setRunOutput({ stdout: '', stderr: err.error || 'Execution failed' })
+      }
+    } catch {
+      setRunOutput({ stdout: '', stderr: 'Network error — could not reach execution server' })
+    } finally {
+      setRunning(false)
+    }
+  }, [currentProblem, code, language, interviewId, running])
+
   const submitCode = useCallback(async () => {
     if (!currentProblem || evalLoading) return
     setEvalLoading(true)
@@ -232,7 +260,7 @@ export default function CodingSessionPage() {
         body: JSON.stringify({
           problem: currentProblem,
           userCode: code,
-          language: 'python',
+          language,
         }),
       })
       if (res.ok) {
@@ -455,39 +483,85 @@ export default function CodingSessionPage() {
         <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
           <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--stroke-soft)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 12, fontWeight: 'var(--fw-medium)', color: 'var(--foreground)' }}>solution.py</span>
-              <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 'var(--radius-full)', background: 'var(--glass-3)', color: 'var(--muted-foreground)' }}>
-                Python
-              </span>
+              <span style={{ fontSize: 12, fontWeight: 'var(--fw-medium)', color: 'var(--foreground)' }}>solution</span>
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+                style={{
+                  fontSize: 11,
+                  padding: '2px 8px',
+                  borderRadius: 'var(--radius-full)',
+                  background: 'var(--glass-3)',
+                  color: 'var(--muted-foreground)',
+                  border: '1px solid var(--stroke-soft)',
+                  cursor: 'pointer',
+                  outline: 'none',
+                }}
+              >
+                {['python', 'javascript', 'typescript', 'java', 'cpp', 'c', 'go', 'rust', 'ruby'].map((lang) => (
+                  <option key={lang} value={lang}>{lang}</option>
+                ))}
+              </select>
             </div>
           </div>
 
-          <div style={{ flex: 1, position: 'relative' }}>
-            <textarea
+          <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
+            <CodeEditor
               value={code}
-              onChange={(e) => setCode(e.target.value)}
-              spellCheck={false}
-              placeholder={`# Write your solution for: ${currentProblem.title}\n\ndef solution():\n    pass`}
-              style={{
-                width: '100%',
-                height: '100%',
-                padding: '16px',
-                background: 'transparent',
-                border: 'none',
-                outline: 'none',
-                resize: 'none',
-                fontFamily: 'var(--font-mono)',
-                fontSize: 13,
-                lineHeight: 1.7,
-                color: 'var(--foreground)',
-                tabSize: 4,
-              }}
+              onChange={setCode}
+              language={language}
             />
           </div>
 
+          {/* Output Panel */}
+          {runOutput && (
+            <div
+              style={{
+                maxHeight: 200,
+                overflowY: 'auto',
+                borderTop: '1px solid var(--stroke-soft)',
+                background: 'var(--glass-2)',
+                padding: '10px 16px',
+                fontFamily: 'var(--font-mono)',
+                fontSize: 12,
+                lineHeight: 1.6,
+              }}
+            >
+              {runOutput.testResults && runOutput.testResults.length > 0 ? (
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 'var(--fw-semibold)', color: runOutput.allPassed ? '#34d399' : '#f87171', marginBottom: 8 }}>
+                    Tests: {runOutput.testsPassed}/{runOutput.testsTotal} passed
+                  </div>
+                  {runOutput.testResults.map((tr, i) => (
+                    <div key={i} style={{ marginBottom: 8, padding: '6px 8px', borderRadius: 'var(--radius)', background: tr.passed ? 'rgba(52,211,153,0.08)' : 'rgba(248,113,113,0.08)' }}>
+                      <div style={{ color: tr.passed ? '#34d399' : '#f87171', fontSize: 11, fontWeight: 'var(--fw-semibold)', marginBottom: 2 }}>
+                        {tr.passed ? '✓' : '✗'} Test {i + 1}
+                      </div>
+                      <div style={{ color: 'var(--muted-foreground)' }}>Input: {tr.input}</div>
+                      <div style={{ color: 'var(--muted-foreground)' }}>Expected: {tr.expected}</div>
+                      <div style={{ color: tr.passed ? 'var(--muted-foreground)' : '#f87171' }}>Got: {tr.actual || '(no output)'}</div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div>
+                  {runOutput.stdout && (
+                    <div style={{ color: 'var(--foreground)', whiteSpace: 'pre-wrap' }}>{runOutput.stdout}</div>
+                  )}
+                  {runOutput.stderr && (
+                    <div style={{ color: '#f87171', whiteSpace: 'pre-wrap', marginTop: runOutput.stdout ? 6 : 0 }}>{runOutput.stderr}</div>
+                  )}
+                  {!runOutput.stdout && !runOutput.stderr && (
+                    <div style={{ color: 'var(--muted-foreground)' }}>(no output)</div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           <div style={{ padding: '10px 16px', borderTop: '1px solid var(--stroke-soft)', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <Button variant="ghost" size="sm">
-              Run
+            <Button variant="ghost" size="sm" onClick={runCode}>
+              {running ? 'Running...' : 'Run'}
             </Button>
             <Button variant="primary" size="sm" onClick={submitCode}>
               {evalLoading ? 'Evaluating...' : 'Submit'}

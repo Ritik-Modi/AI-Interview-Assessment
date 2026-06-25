@@ -166,6 +166,68 @@ export type TranscriptsInsert = {
 
 export type TranscriptsUpdate = Partial<Omit<TranscriptsInsert, 'id'>>;
 
+// ─── code_submissions ─────────────────────────────────────────────────
+export type CodeSubmissionsRow = {
+  id: string;
+  interview_id: string;
+  problem_id: string | null;
+  language: string;
+  code: string;
+  stdout: string | null;
+  stderr: string | null;
+  passed: boolean | null;
+  tests_passed: number | null;
+  tests_total: number | null;
+  eval_summary: string | null;
+  created_at: string;
+};
+
+export type CodeSubmissionsInsert = {
+  id?: string;
+  interview_id: string;
+  problem_id?: string | null;
+  language: string;
+  code: string;
+  stdout?: string | null;
+  stderr?: string | null;
+  passed?: boolean | null;
+  tests_passed?: number | null;
+  tests_total?: number | null;
+  eval_summary?: string | null;
+  created_at?: string;
+};
+
+export type CodeSubmissionsUpdate = Partial<Omit<CodeSubmissionsInsert, 'id'>>;
+
+// ─── feedback ─────────────────────────────────────────────────────
+export type FeedbackRow = {
+  id: string;
+  interview_id: string;
+  score: number | null;
+  summary: string | null;
+  strengths: string[] | null;
+  weaknesses: string[] | null;
+  weak_tags: string[];
+  suggestions: string[] | null;
+  model: string | null;
+  created_at: string;
+};
+
+export type FeedbackInsert = {
+  id?: string;
+  interview_id: string;
+  score?: number | null;
+  summary?: string | null;
+  strengths?: string[] | null;
+  weaknesses?: string[] | null;
+  weak_tags?: string[];
+  suggestions?: string[] | null;
+  model?: string | null;
+  created_at?: string;
+};
+
+export type FeedbackUpdate = Partial<Omit<FeedbackInsert, 'id' | 'interview_id'>>;
+
 export type Database = {
   public: {
     Tables: {
@@ -203,6 +265,18 @@ export type Database = {
         Row: TranscriptsRow;
         Insert: TranscriptsInsert;
         Update: TranscriptsUpdate;
+        Relationships: [];
+      };
+      code_submissions: {
+        Row: CodeSubmissionsRow;
+        Insert: CodeSubmissionsInsert;
+        Update: CodeSubmissionsUpdate;
+        Relationships: [];
+      };
+      feedback: {
+        Row: FeedbackRow;
+        Insert: FeedbackInsert;
+        Update: FeedbackUpdate;
         Relationships: [];
       };
     };

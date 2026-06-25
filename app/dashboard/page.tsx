@@ -479,8 +479,17 @@ export default function DashboardPage() {
                         )}
                       </td>
                       <td style={{ padding: '12px 20px', textAlign: 'right', borderBottom: i < recentInterviews.length - 1 ? '1px solid var(--stroke-soft)' : 'none' }}>
-                        <Button variant="ghost" size="sm">
-                          View
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            if (row.status === 'completed') {
+                              router.push(`/interview/${row.id}/feedback`)
+                            }
+                          }}
+                          disabled={row.status !== 'completed'}
+                        >
+                          {row.status === 'completed' ? 'View feedback' : 'View'}
                         </Button>
                       </td>
                     </tr>
