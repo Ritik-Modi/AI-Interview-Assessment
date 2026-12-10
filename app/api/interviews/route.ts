@@ -3,6 +3,7 @@ import {
   createInterview,
   listInterviewsByUser,
 } from '@/app/src/lib/db/interviews';
+import { getResume } from '@/app/src/lib/db/resumes';
 import type { InterviewType } from '@/app/src/lib/supabase/types';
 
 export const runtime = 'nodejs';
@@ -27,12 +28,20 @@ export async function POST(req: Request): Promise<Response> {
       return Response.json({ error: 'role is required' }, { status: 400 });
     }
 
+    const resumeId: string | null = typeof body.resumeId === 'string' ? body.resumeId : null;
+    if (resumeId) {
+      const resume = await getResume(resumeId);
+      if (!resume || resume.user_id !== userId) {
+        return Response.json({ error: 'Resume not found' }, { status: 404 });
+      }
+    }
+
     const interview = await createInterview({
       user_id: userId,
       type,
       role,
       problem_id: body.problemId ?? null,
-      resume_id: body.resumeId ?? null,
+      resume_id: resumeId,
     });
 
     return Response.json({ interview }, { status: 201 });

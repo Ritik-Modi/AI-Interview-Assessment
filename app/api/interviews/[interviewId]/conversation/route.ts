@@ -2,6 +2,7 @@ import { requireUserId } from '@/app/src/lib/auth';
 import { getInterview } from '@/app/src/lib/db/interviews';
 import { getTranscript } from '@/app/src/lib/db/transcripts';
 import { insertTranscriptTurn } from '@/app/src/lib/db/transcripts';
+import { getLatestResume, getResume } from '@/app/src/lib/db/resumes';
 import {
   buildGreetingMessages,
   streamInterviewResponse,
@@ -68,9 +69,16 @@ export async function POST(
       );
     }
 
+    // Use the resume chosen for this interview if it belongs to the user,
+    // otherwise the user's latest resume.
+    let resume = interview.resume_id ? await getResume(interview.resume_id) : null;
+    if (resume && resume.user_id !== userId) resume = null;
+    resume ??= await getLatestResume(userId);
+
     const config = {
       type: interview.type,
       role: interview.role,
+      resumeSummary: resume?.summary ?? null,
     };
 
     const encoder = new TextEncoder();
