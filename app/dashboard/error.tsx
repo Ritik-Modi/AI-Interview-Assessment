@@ -73,7 +73,7 @@ export default function DashboardError({
             lineHeight: 'var(--lh-relaxed)',
           }}
         >
-          We couldn't load your dashboard. This might be a temporary issue.
+          We couldn&apos;t load your dashboard. This might be a temporary issue.
         </p>
 
         <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>

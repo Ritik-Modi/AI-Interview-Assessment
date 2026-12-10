@@ -118,7 +118,7 @@ export default function CodingLoading() {
               <div key={i} style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
                 <Skeleton width={20} height={10} variant="text" />
                 <Skeleton
-                  width={`${30 + Math.random() * 50}%`}
+                  width={`${30 + ((i * 37) % 50)}%`}
                   height={10}
                   variant="text"
                 />

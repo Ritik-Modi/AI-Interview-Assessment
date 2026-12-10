@@ -64,7 +64,6 @@ function typeIcon(t: string): string {
 export default function DashboardPage() {
   const router = useRouter()
   const { user } = useUser()
-  const firstName = user?.firstName || 'User'
 
   const [interviews, setInterviews] = useState<InterviewRow[]>([])
   const [loading, setLoading] = useState(true)

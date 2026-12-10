@@ -1,10 +1,12 @@
 'use client';
 
+import Link from 'next/link';
 import { Show, UserButton } from '@clerk/nextjs';
 import { Logo } from '@/app/src/components/ds/brand/Logo';
 import { Button } from '@/app/src/components/ds/core/Button';
 import { Card } from '@/app/src/components/ds/core/Card';
 import { Orb } from '@/app/src/components/ds/feedback/Orb';
+import { BRAND_NAME } from '@/lib/brand';
 
 const features = [
   {
@@ -85,16 +87,16 @@ export default function Home() {
             />
           </Show>
           <Show when="signed-out">
-            <a href="/sign-in">
+            <Link href="/sign-in">
               <Button variant="ghost" style={{ fontSize: 13.5 }}>
                 Sign In
               </Button>
-            </a>
-            <a href="/sign-up">
+            </Link>
+            <Link href="/sign-up">
               <Button variant="primary" style={{ fontSize: 13.5 }}>
                 Get Started
               </Button>
-            </a>
+            </Link>
           </Show>
         </div>
       </nav>
@@ -322,7 +324,7 @@ export default function Home() {
         }}
       >
         <Logo size={22} showWord={false} />
-        <span>© 2025 InterviewAI. All rights reserved.</span>
+        <span>© 2025 {BRAND_NAME}. All rights reserved.</span>
       </footer>
     </div>
   );

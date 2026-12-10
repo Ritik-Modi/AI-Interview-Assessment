@@ -69,7 +69,7 @@ async function main() {
   }
 
   // Verify columns exist by attempting a query
-  const { data, error: verifyErr } = await supabase
+  const { error: verifyErr } = await supabase
     .from('problems')
     .select('solution_code, language')
     .limit(1);

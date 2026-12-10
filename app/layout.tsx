@@ -6,6 +6,7 @@ import { dark } from '@clerk/ui/themes'
 import "./globals.css";
 import "@/app/src/styles/styles.css";
 import { ToastProvider } from "@/app/src/components/ds/feedback/Toast";
+import { BRAND_NAME, BRAND_TAGLINE } from "@/lib/brand";
 
 const inter = Inter({
   variable: "--font-sans",
@@ -20,8 +21,8 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "InterviewAI",
-  description: "AI-powered interview platform",
+  title: BRAND_NAME,
+  description: BRAND_TAGLINE,
 };
 
 export default function RootLayout({

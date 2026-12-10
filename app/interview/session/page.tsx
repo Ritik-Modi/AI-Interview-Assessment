@@ -77,7 +77,9 @@ function useSpeechRecognition(onResult: (text: string) => void, enabled: boolean
   const recognitionRef = useRef<SpeechRecognition | null>(null)
   const [isListening, setIsListening] = useState(false)
   const onResultRef = useRef(onResult)
-  onResultRef.current = onResult
+  useEffect(() => {
+    onResultRef.current = onResult
+  }, [onResult])
 
   const start = useCallback(() => {
     if (!enabled) return
@@ -264,7 +266,7 @@ async function fetchConversationStream(
 export default function InterviewSessionPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const [interviewId, setInterviewId] = useState<string | null>(null)
+  const interviewId = searchParams.get('interviewId')
   const [phase, setPhase] = useState<SessionPhase>('connecting')
   const [micEnabled, setMicEnabled] = useState(true)
   const [captionsVisible, setCaptionsVisible] = useState(true)
@@ -276,11 +278,6 @@ export default function InterviewSessionPage() {
   const userTextRef = useRef('') // accumulates final STT text for current turn
 
   const time = useTimer(phase !== 'connecting' && phase !== 'ended')
-
-  useEffect(() => {
-    const id = searchParams.get('interviewId')
-    if (id) setInterviewId(id)
-  }, [searchParams])
 
   // Auto-scroll transcript
   useEffect(() => {
@@ -331,13 +328,6 @@ export default function InterviewSessionPage() {
 
   const tts = useTTS()
 
-  const beginListening = useCallback(() => {
-    setPhase('listening')
-    setLiveText('')
-    userTextRef.current = ''
-    speechRecognition.start()
-  }, []) // speechRecognition.start added below
-
   const handleSpeechResult = useCallback((text: string) => {
     userTextRef.current = text
     setLiveText(text)
@@ -345,7 +335,6 @@ export default function InterviewSessionPage() {
 
   const speechRecognition = useSpeechRecognition(handleSpeechResult, micEnabled)
 
-  // Fix the beginListening to use the actual start
   const startListening = useCallback(() => {
     setPhase('listening')
     setLiveText('')

@@ -12,6 +12,12 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Project ignores: deps live in node_modules.nosync (iCloud workaround),
+    // cloned datasets in data/, and any design-system export dropped in the repo.
+    "node_modules.nosync/**",
+    "data/**",
+    "coverage/**",
+    "InterviewAI Design System/**",
   ]),
 ]);
 

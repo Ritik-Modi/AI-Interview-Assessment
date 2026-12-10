@@ -88,6 +88,8 @@ export type ProblemsInsert = {
   source?: string | null;
   external_id?: string | null;
   url?: string | null;
+  /** pgvector(512), sent as a JSON array string. Not selected in Row. */
+  embedding?: string | null;
   created_at?: string;
 };
 
@@ -228,6 +230,18 @@ export type FeedbackInsert = {
 
 export type FeedbackUpdate = Partial<Omit<FeedbackInsert, 'id' | 'interview_id'>>;
 
+// ─── match_problems() RPC ─────────────────────────────────────────
+export type MatchProblemsRow = {
+  id: string;
+  title: string;
+  description: string;
+  difficulty: ProblemDifficulty;
+  tags: string[];
+  roles: string[];
+  test_cases: { input: string; expected_output: string }[];
+  similarity: number;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -281,7 +295,19 @@ export type Database = {
       };
     };
     Views: { [_ in never]: never };
-    Functions: { [_ in never]: never };
+    Functions: {
+      match_problems: {
+        Args: {
+          query_embedding: string;
+          match_role?: string | null;
+          match_difficulty?: ProblemDifficulty | null;
+          filter_tags?: string[] | null;
+          exclude_ids?: string[];
+          match_count?: number;
+        };
+        Returns: MatchProblemsRow[];
+      };
+    };
     Enums: {
       interview_type: InterviewType;
       interview_status: InterviewStatus;

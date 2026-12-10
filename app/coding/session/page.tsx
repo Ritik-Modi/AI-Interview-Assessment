@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import dynamic from 'next/dynamic'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Card } from '@/app/src/components/ds/core/Card'
@@ -93,34 +93,10 @@ export default function CodingSessionPage() {
   const searchParams = useSearchParams()
   const time = useTimer()
   const [micActive, setMicActive] = useState(true)
-  const [interviewId, setInterviewId] = useState<string | null>(null)
-  const turnCounter = useRef(0)
+  const interviewId = searchParams.get('interviewId')
 
   const difficulty = (searchParams.get('difficulty') || 'medium') as 'easy' | 'medium' | 'hard'
   const useResume = searchParams.get('useResume') === '1'
-  const role = searchParams.get('role') || 'swe'
-
-  useEffect(() => {
-    const id = searchParams.get('interviewId')
-    if (id) setInterviewId(id)
-  }, [searchParams])
-
-  const saveTranscriptTurn = useCallback(
-    async (speaker: 'ai' | 'user' | 'system', text: string) => {
-      if (!interviewId) return
-      const turnIndex = turnCounter.current++
-      try {
-        await fetch(`/api/interviews/${interviewId}/transcripts`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ speaker, turnIndex, text }),
-        })
-      } catch {
-        // best-effort
-      }
-    },
-    [interviewId],
-  )
 
   async function endSession() {
     if (interviewId) {
@@ -188,14 +164,17 @@ export default function CodingSessionPage() {
       }
     }
     fetchProblems()
-  }, [])
+  }, [difficulty, useResume])
 
-  useEffect(() => {
+  // Switching problems clears the editor and the previous results.
+  function goToProblem(index: number) {
+    if (index === currentIndex) return
+    setCurrentIndex(index)
     setCode('')
     setHint(null)
     setEvaluation(null)
     setRunOutput(null)
-  }, [currentIndex])
+  }
 
   const requestHint = useCallback(async () => {
     if (!currentProblem || hintLoading) return
@@ -272,7 +251,7 @@ export default function CodingSessionPage() {
     } finally {
       setEvalLoading(false)
     }
-  }, [currentProblem, code, evalLoading])
+  }, [currentProblem, code, language, evalLoading])
 
   if (loading) {
     return (
@@ -355,7 +334,7 @@ export default function CodingSessionPage() {
                 shape="circle"
                 size={28}
                 title="Previous problem"
-                onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
+                onClick={() => goToProblem(Math.max(0, currentIndex - 1))}
                 style={{ opacity: currentIndex === 0 ? 0.3 : 1 }}
               >
                 <ChevronIcon direction="left" />
@@ -364,7 +343,7 @@ export default function CodingSessionPage() {
                 shape="circle"
                 size={28}
                 title="Next problem"
-                onClick={() => setCurrentIndex((i) => Math.min(problems.length - 1, i + 1))}
+                onClick={() => goToProblem(Math.min(problems.length - 1, currentIndex + 1))}
                 style={{ opacity: currentIndex === problems.length - 1 ? 0.3 : 1 }}
               >
                 <ChevronIcon direction="right" />

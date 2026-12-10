@@ -94,7 +94,7 @@ async function getSeenProblemIds(userId: string): Promise<string[]> {
 }
 
 async function getUserWeakTags(userId: string): Promise<string[]> {
-  const db = supabaseAdmin() as any;
+  const db = supabaseAdmin();
 
   const { data: interviews, error: intErr } = await db
     .from('interviews')
@@ -105,7 +105,7 @@ async function getUserWeakTags(userId: string): Promise<string[]> {
 
   if (intErr || !interviews || interviews.length === 0) return [];
 
-  const interviewIds = interviews.map((i: any) => i.id);
+  const interviewIds = interviews.map((i) => i.id);
 
   const { data, error } = await db
     .from('feedback')
@@ -121,7 +121,7 @@ async function getUserWeakTags(userId: string): Promise<string[]> {
 
   const tagSet = new Set<string>();
   for (const row of data ?? []) {
-    for (const tag of (row as any).weak_tags ?? []) {
+    for (const tag of row.weak_tags ?? []) {
       tagSet.add(tag);
     }
   }

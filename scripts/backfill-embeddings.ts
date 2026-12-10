@@ -66,7 +66,6 @@ async function main() {
   }
 
   let processed = 0;
-  let offset = 0;
 
   while (processed < count) {
     // Fetch a batch of problems without embeddings
@@ -107,7 +106,7 @@ async function main() {
     for (let i = 0; i < problems.length; i++) {
       const { error: updateErr } = await supabase
         .from('problems')
-        .update({ embedding: JSON.stringify(embeddings[i]) } as any)
+        .update({ embedding: JSON.stringify(embeddings[i]) })
         .eq('id', problems[i].id);
 
       if (updateErr) {

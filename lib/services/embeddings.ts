@@ -63,7 +63,7 @@ export async function searchProblemsBySimilarity(
 
   const queryEmbedding = await generateEmbedding(query);
 
-  const { data, error } = await (supabaseAdmin() as any).rpc('match_problems', {
+  const { data, error } = await supabaseAdmin().rpc('match_problems', {
     query_embedding: JSON.stringify(queryEmbedding),
     match_role: role ?? null,
     match_difficulty: difficulty ?? null,
@@ -77,7 +77,7 @@ export async function searchProblemsBySimilarity(
     return [];
   }
 
-  return (data ?? []).map((row: any) => ({
+  return (data ?? []).map((row) => ({
     id: row.id,
     source: 'custom' as const,
     title: row.title,
