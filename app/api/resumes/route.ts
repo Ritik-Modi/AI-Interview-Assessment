@@ -4,7 +4,7 @@
 // =====================================================================
 
 import { requireUserId } from '@/app/src/lib/auth';
-import { getResumesByUser, getResume, deleteResume } from '@/app/src/lib/db/resumes';
+import { deleteResume, getResume, listResumes } from '@/lib/db/repo/resumes';
 import { deleteFile } from '@/app/src/lib/storage/r2';
 
 export const runtime = 'nodejs';
@@ -12,7 +12,7 @@ export const runtime = 'nodejs';
 export async function GET(): Promise<Response> {
   try {
     const userId = await requireUserId();
-    const resumes = await getResumesByUser(userId);
+    const resumes = await listResumes(userId);
     return Response.json({ resumes });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
@@ -33,18 +33,15 @@ export async function DELETE(req: Request): Promise<Response> {
       return Response.json({ error: 'id query param required' }, { status: 400 });
     }
 
-    // Verify ownership
-    const resume = await getResume(id);
+    // Only the owner's resume is found.
+    const resume = await getResume(userId, id);
     if (!resume) {
       return Response.json({ error: 'Resume not found' }, { status: 404 });
-    }
-    if (resume.user_id !== userId) {
-      return Response.json({ error: 'Forbidden' }, { status: 403 });
     }
 
     // Delete from R2 + DB
     await deleteFile(resume.r2_key);
-    await deleteResume(id);
+    await deleteResume(userId, id);
 
     return Response.json({ success: true });
   } catch (err) {

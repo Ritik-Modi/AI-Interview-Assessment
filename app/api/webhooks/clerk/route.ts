@@ -16,7 +16,7 @@
 
 import { Webhook } from 'svix';
 import { serverEnv } from '@/app/src/lib/env';
-import { deleteUser, upsertUser } from '@/app/src/lib/db/users';
+import { deleteUser, upsertUser } from '@/lib/db/repo/users';
 
 export const runtime = 'nodejs';
 

@@ -1,10 +1,8 @@
 import { requireUserId } from '@/app/src/lib/auth';
-import {
-  createInterview,
-  listInterviewsByUser,
-} from '@/app/src/lib/db/interviews';
-import { getResume } from '@/app/src/lib/db/resumes';
-import type { InterviewType } from '@/app/src/lib/supabase/types';
+import { createInterview, listInterviews } from '@/lib/db/repo/interviews';
+import { getProblem } from '@/lib/db/repo/problems';
+import { getResume } from '@/lib/db/repo/resumes';
+import type { InterviewType } from '@/lib/db/schema';
 
 export const runtime = 'nodejs';
 
@@ -30,17 +28,20 @@ export async function POST(req: Request): Promise<Response> {
 
     const resumeId: string | null = typeof body.resumeId === 'string' ? body.resumeId : null;
     if (resumeId) {
-      const resume = await getResume(resumeId);
-      if (!resume || resume.user_id !== userId) {
+      const resume = await getResume(userId, resumeId);
+      if (!resume) {
         return Response.json({ error: 'Resume not found' }, { status: 404 });
       }
     }
+
+    // Problems from external banks have non-UUID ids and no row to link to.
+    const problem = typeof body.problemId === 'string' ? await getProblem(body.problemId) : null;
 
     const interview = await createInterview({
       user_id: userId,
       type,
       role,
-      problem_id: body.problemId ?? null,
+      problem_id: problem?.id ?? null,
       resume_id: resumeId,
     });
 
@@ -57,7 +58,7 @@ export async function POST(req: Request): Promise<Response> {
 export async function GET(): Promise<Response> {
   try {
     const userId = await requireUserId();
-    const interviews = await listInterviewsByUser(userId);
+    const interviews = await listInterviews(userId);
     return Response.json({ interviews });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';

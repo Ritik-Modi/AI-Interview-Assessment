@@ -6,8 +6,8 @@
 // 2. awesome-interview-questions: README-driven Q&A lists organized
 //    by language / topic sections.
 //
-// Each parser returns an array of ProblemInsert-compatible objects
-// ready for Supabase insertion.
+// Each parser returns an array of ParsedProblem objects
+// ready to insert into `problems` (see seed-github-problems.ts).
 // =====================================================================
 
 import * as fs from 'fs';

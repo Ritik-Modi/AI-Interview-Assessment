@@ -1,10 +1,6 @@
 import { requireUserId } from '@/app/src/lib/auth';
-import { getInterview } from '@/app/src/lib/db/interviews';
-import {
-  insertTranscriptTurn,
-  getTranscript,
-} from '@/app/src/lib/db/transcripts';
-import type { SpeakerRole } from '@/app/src/lib/supabase/types';
+import { getInterview, getTranscript, insertTranscriptTurn } from '@/lib/db/repo/interviews';
+import type { SpeakerRole } from '@/lib/db/schema';
 
 export const runtime = 'nodejs';
 
@@ -19,12 +15,9 @@ export async function POST(
     const { interviewId } = await params;
     const body = await req.json();
 
-    const interview = await getInterview(interviewId);
+    const interview = await getInterview(userId, interviewId);
     if (!interview) {
       return Response.json({ error: 'Interview not found' }, { status: 404 });
-    }
-    if (interview.user_id !== userId) {
-      return Response.json({ error: 'Forbidden' }, { status: 403 });
     }
 
     const speaker: SpeakerRole = body.speaker;
@@ -36,17 +29,14 @@ export async function POST(
     }
 
     if (typeof body.turnIndex !== 'number') {
-      return Response.json(
-        { error: 'turnIndex (number) is required' },
-        { status: 400 },
-      );
+      return Response.json({ error: 'turnIndex (number) is required' }, { status: 400 });
     }
 
     if (!body.text || typeof body.text !== 'string') {
       return Response.json({ error: 'text is required' }, { status: 400 });
     }
 
-    const turn = await insertTranscriptTurn({
+    const turn = await insertTranscriptTurn(userId, {
       interview_id: interviewId,
       turn_index: body.turnIndex,
       speaker,
@@ -71,15 +61,12 @@ export async function GET(
     const userId = await requireUserId();
     const { interviewId } = await params;
 
-    const interview = await getInterview(interviewId);
+    const interview = await getInterview(userId, interviewId);
     if (!interview) {
       return Response.json({ error: 'Interview not found' }, { status: 404 });
     }
-    if (interview.user_id !== userId) {
-      return Response.json({ error: 'Forbidden' }, { status: 403 });
-    }
 
-    const transcript = await getTranscript(interviewId);
+    const transcript = await getTranscript(userId, interviewId);
     return Response.json({ transcript });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';

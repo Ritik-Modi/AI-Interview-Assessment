@@ -1,7 +1,11 @@
 import { requireUserId } from '@/app/src/lib/auth';
-import { getInterview, updateInterview } from '@/app/src/lib/db/interviews';
-import { getTranscript } from '@/app/src/lib/db/transcripts';
-import { getFeedback, insertFeedback } from '@/app/src/lib/db/feedback';
+import {
+  getFeedback,
+  getInterview,
+  getTranscript,
+  insertFeedback,
+  updateInterview,
+} from '@/lib/db/repo/interviews';
 import { generateFeedback } from '@/lib/services/feedback-generator';
 import { modelLabel } from '@/lib/ai/models';
 
@@ -15,15 +19,12 @@ export async function GET(
     const userId = await requireUserId();
     const { interviewId } = await params;
 
-    const interview = await getInterview(interviewId);
+    const interview = await getInterview(userId, interviewId);
     if (!interview) {
       return Response.json({ error: 'Interview not found' }, { status: 404 });
     }
-    if (interview.user_id !== userId) {
-      return Response.json({ error: 'Forbidden' }, { status: 403 });
-    }
 
-    const feedback = await getFeedback(interviewId);
+    const feedback = await getFeedback(userId, interviewId);
     if (!feedback) {
       return Response.json({ error: 'Feedback not found' }, { status: 404 });
     }
@@ -46,20 +47,17 @@ export async function POST(
     const userId = await requireUserId();
     const { interviewId } = await params;
 
-    const interview = await getInterview(interviewId);
+    const interview = await getInterview(userId, interviewId);
     if (!interview) {
       return Response.json({ error: 'Interview not found' }, { status: 404 });
     }
-    if (interview.user_id !== userId) {
-      return Response.json({ error: 'Forbidden' }, { status: 403 });
-    }
 
-    const existing = await getFeedback(interviewId);
+    const existing = await getFeedback(userId, interviewId);
     if (existing) {
       return Response.json({ feedback: existing });
     }
 
-    const transcript = await getTranscript(interviewId);
+    const transcript = await getTranscript(userId, interviewId);
     if (transcript.length < 2) {
       return Response.json(
         { error: 'Not enough transcript data to generate feedback' },
@@ -67,13 +65,9 @@ export async function POST(
       );
     }
 
-    const result = await generateFeedback(
-      transcript,
-      interview.type,
-      interview.role,
-    );
+    const result = await generateFeedback(transcript, interview.type, interview.role);
 
-    const feedback = await insertFeedback({
+    const feedback = await insertFeedback(userId, {
       interview_id: interviewId,
       score: result.score,
       summary: result.summary,
@@ -84,7 +78,7 @@ export async function POST(
       model: modelLabel('report'),
     });
 
-    await updateInterview(interviewId, { score: result.score });
+    await updateInterview(userId, interviewId, { score: result.score });
 
     return Response.json({ feedback }, { status: 201 });
   } catch (err) {

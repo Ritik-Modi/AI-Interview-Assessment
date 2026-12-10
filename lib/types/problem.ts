@@ -2,9 +2,8 @@
 // problem.ts — Unified problem types used across all data banks
 // (Codeforces, LeetCode, GitHub datasets).
 //
-// The DB schema (supabase/schema.sql) already defines a `problems` table
-// with these fields. This file provides the app-layer TypeScript shapes
-// for fetching, normalising, and inserting problems.
+// The `problems` table itself is defined in lib/db/schema/problems.ts.
+// This file holds the app-layer shapes the /api/problems/* routes return.
 // =====================================================================
 
 /** Difficulty levels matching the `problem_difficulty` enum in Postgres. */
@@ -30,37 +29,15 @@ export interface CodingProblem {
   rating?: number;
 }
 
-/**
- * Shape for inserting a problem into the Supabase `problems` table.
- * Maps to the existing schema columns.
- */
-export interface ProblemInsert {
-  title: string;
-  description: string;
-  difficulty: ProblemDifficulty;
-  tags: string[];
-  roles?: string[];
-  test_cases?: { input: string; expected_output: string }[];
-  source: ProblemSource;
-  /** External identifier: "{contestId}/{index}" for CF, titleSlug for LC. */
-  external_id?: string;
-  /** Direct link to the original problem. */
-  url?: string;
-  /** Reference solution code (GitHub dataset problems). */
-  solution_code?: string;
-  /** Primary language of the solution (e.g. "python", "javascript"). */
-  language?: string;
-}
-
 // ─── Codeforces-specific raw types ──────────────────────────────────────
 
 /** Raw problem object from the Codeforces API response. */
 export interface CFProblem {
   contestId: number;
-  index: string;        // e.g. "A", "B", "C"
+  index: string; // e.g. "A", "B", "C"
   name: string;
-  type: string;         // "PROGRAMMING" | "QUESTION"
-  rating?: number;      // undefined for unrated problems
+  type: string; // "PROGRAMMING" | "QUESTION"
+  rating?: number; // undefined for unrated problems
   tags: string[];
 }
 

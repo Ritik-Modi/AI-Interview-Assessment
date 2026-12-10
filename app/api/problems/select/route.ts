@@ -1,6 +1,6 @@
 import { requireUserId } from '@/app/src/lib/auth';
 import { selectProblems, selectProblemsFromResume } from '@/lib/services/problem-selector';
-import { supabaseAdmin } from '@/app/src/lib/supabase/admin';
+import { getLatestResume } from '@/lib/db/repo/resumes';
 import type { ProblemDifficulty } from '@/lib/types/problem';
 
 export const runtime = 'nodejs';
@@ -12,7 +12,12 @@ export async function POST(request: Request): Promise<Response> {
     const userId = await requireUserId();
     const body = await request.json();
 
-    const { difficulty, topics, count = 2, useResume = false } = body as {
+    const {
+      difficulty,
+      topics,
+      count = 2,
+      useResume = false,
+    } = body as {
       difficulty?: string;
       topics?: string[];
       count?: number;
@@ -27,13 +32,7 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     if (useResume) {
-      const { data: resume } = await supabaseAdmin()
-        .from('resumes')
-        .select('skills')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      const resume = await getLatestResume(userId);
 
       if (resume?.skills && resume.skills.length > 0) {
         const problems = await selectProblemsFromResume(

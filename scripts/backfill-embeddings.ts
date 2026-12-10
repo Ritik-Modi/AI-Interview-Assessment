@@ -5,31 +5,15 @@
 // Uses OpenAI text-embedding-3-small (512 dims) via batch API calls.
 // Processes in batches of 100 to stay within rate limits.
 //
-// Run with:  npx tsx scripts/backfill-embeddings.ts
+// Run with:  pnpm exec tsx scripts/backfill-embeddings.ts  (reads DATABASE_URL, OPENAI_API_KEY)
 // =====================================================================
 
-import { createClient } from '@supabase/supabase-js';
+import { asc, count, eq, isNull } from 'drizzle-orm';
 import OpenAI from 'openai';
-
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const OPENAI_KEY = process.env.OPENAI_API_KEY;
-
-if (!SUPABASE_URL || !SUPABASE_KEY || !OPENAI_KEY) {
-  console.error(
-    'Missing NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, or OPENAI_API_KEY',
-  );
-  process.exit(1);
-}
-
-const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
-
-const openai = new OpenAI({ apiKey: OPENAI_KEY });
+import { EMBEDDING_DIMENSIONS, problems } from '../lib/db/schema';
+import { describeDatabase, openScriptDb, requireDatabaseUrl } from './lib/db';
 
 const EMBEDDING_MODEL = 'text-embedding-3-small';
-const EMBEDDING_DIMENSIONS = 512;
 const BATCH_SIZE = 100;
 const DELAY_MS = 500;
 
@@ -48,86 +32,64 @@ function sleep(ms: number): Promise<void> {
 }
 
 async function main() {
-  // Count problems missing embeddings
-  const { count, error: countErr } = await supabase
-    .from('problems')
-    .select('id', { count: 'exact', head: true })
-    .is('embedding', null);
-
-  if (countErr) {
-    throw new Error(`Failed to count problems: ${countErr.message}`);
+  const url = requireDatabaseUrl();
+  const openaiKey = process.env.OPENAI_API_KEY;
+  if (!openaiKey) {
+    console.error('Missing OPENAI_API_KEY');
+    process.exit(1);
   }
+  const openai = new OpenAI({ apiKey: openaiKey });
+  const { db, client } = openScriptDb(url);
 
-  console.log(`Found ${count} problems with null embeddings`);
+  try {
+    const [{ n: total }] = await db
+      .select({ n: count() })
+      .from(problems)
+      .where(isNull(problems.embedding));
+    console.log(`Found ${total} problems with null embeddings in ${describeDatabase(url)}`);
+    if (total === 0) return;
 
-  if (!count || count === 0) {
-    console.log('Nothing to do.');
-    return;
-  }
+    let processed = 0;
+    while (processed < total) {
+      const batch = await db
+        .select({
+          id: problems.id,
+          title: problems.title,
+          description: problems.description,
+          tags: problems.tags,
+          difficulty: problems.difficulty,
+        })
+        .from(problems)
+        .where(isNull(problems.embedding))
+        .orderBy(asc(problems.created_at))
+        .limit(BATCH_SIZE);
+      if (batch.length === 0) break;
 
-  let processed = 0;
+      const res = await openai.embeddings.create({
+        model: EMBEDDING_MODEL,
+        dimensions: EMBEDDING_DIMENSIONS,
+        input: batch.map(buildText),
+      });
+      const embeddings = res.data.sort((a, b) => a.index - b.index).map((d) => d.embedding);
 
-  while (processed < count) {
-    // Fetch a batch of problems without embeddings
-    const { data: problems, error: fetchErr } = await supabase
-      .from('problems')
-      .select('id, title, description, tags, difficulty')
-      .is('embedding', null)
-      .order('created_at', { ascending: true })
-      .range(0, BATCH_SIZE - 1);
+      await db.transaction(async (tx) => {
+        for (let i = 0; i < batch.length; i++) {
+          await tx
+            .update(problems)
+            .set({ embedding: embeddings[i] })
+            .where(eq(problems.id, batch[i].id));
+        }
+      });
 
-    if (fetchErr) {
-      throw new Error(`Failed to fetch problems: ${fetchErr.message}`);
+      processed += batch.length;
+      console.log(`  ${processed}/${total} (${Math.round((processed / total) * 100)}%)`);
+      await sleep(DELAY_MS);
     }
 
-    if (!problems || problems.length === 0) break;
-
-    const texts = problems.map((p) =>
-      buildText({
-        title: p.title,
-        description: p.description,
-        tags: p.tags ?? [],
-        difficulty: p.difficulty,
-      }),
-    );
-
-    const embeddingRes = await openai.embeddings.create({
-      model: EMBEDDING_MODEL,
-      dimensions: EMBEDDING_DIMENSIONS,
-      input: texts,
-    });
-
-    const embeddings = embeddingRes.data
-      .sort((a, b) => a.index - b.index)
-      .map((d) => d.embedding);
-
-    // Update each row with its embedding
-    let batchUpdated = 0;
-    for (let i = 0; i < problems.length; i++) {
-      const { error: updateErr } = await supabase
-        .from('problems')
-        .update({ embedding: JSON.stringify(embeddings[i]) })
-        .eq('id', problems[i].id);
-
-      if (updateErr) {
-        console.error(
-          `  Failed to update ${problems[i].id}: ${updateErr.message}`,
-        );
-        continue;
-      }
-      batchUpdated++;
-    }
-
-    processed += batchUpdated;
-    const pct = Math.round((processed / count) * 100);
-    console.log(
-      `  Batch done — ${processed}/${count} (${pct}%) [${batchUpdated} updated this batch]`,
-    );
-
-    await sleep(DELAY_MS);
+    console.log(`\nDone! Generated embeddings for ${processed} problems.`);
+  } finally {
+    await client.end({ timeout: 5 });
   }
-
-  console.log(`\nDone! Generated embeddings for ${processed} problems.`);
 }
 
 main().catch((err) => {

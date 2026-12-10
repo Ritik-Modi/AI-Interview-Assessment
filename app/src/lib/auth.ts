@@ -9,8 +9,8 @@
 
 import 'server-only';
 import { auth, currentUser } from '@clerk/nextjs/server';
-import { getUser, upsertUser } from '@/app/src/lib/db/users';
-import type { UsersRow } from '@/app/src/lib/supabase/types';
+import { getUser, upsertUser } from '@/lib/db/repo/users';
+import type { User } from '@/lib/db/schema';
 
 /**
  * Returns the Clerk user id for the current request, or throws if the
@@ -28,7 +28,7 @@ export async function requireUserId(): Promise<string> {
  * it. Idempotent and safe to call on any authenticated request. Pulls
  * email / name from Clerk's currentUser() when an insert is needed.
  */
-export async function ensureUser(): Promise<UsersRow> {
+export async function ensureUser(): Promise<User> {
   const userId = await requireUserId();
 
   const existing = await getUser(userId);
@@ -36,16 +36,13 @@ export async function ensureUser(): Promise<UsersRow> {
 
   // No row yet (webhook hasn't landed) — hydrate from the Clerk session.
   const cu = await currentUser();
-  const email =
-    cu?.primaryEmailAddress?.emailAddress ??
-    cu?.emailAddresses?.[0]?.emailAddress;
+  const email = cu?.primaryEmailAddress?.emailAddress ?? cu?.emailAddresses?.[0]?.emailAddress;
 
   if (!email) {
     throw new Error(`ensureUser: Clerk user ${userId} has no email address`);
   }
 
-  const fullName =
-    [cu?.firstName, cu?.lastName].filter(Boolean).join(' ').trim() || null;
+  const fullName = [cu?.firstName, cu?.lastName].filter(Boolean).join(' ').trim() || null;
 
   return upsertUser({ id: userId, email, full_name: fullName });
 }

@@ -1,0 +1,151 @@
+// Interviews and the rows owned through them (transcripts, code submissions,
+// feedback). Child tables have no user_id, so every read joins interviews
+// and every write checks interview ownership first. A foreign or unknown
+// interview looks the same as a missing one: null or [].
+
+import { and, asc, desc, eq, getTableColumns } from 'drizzle-orm';
+import { getDb } from '../client';
+import {
+  codeSubmissions,
+  feedback,
+  interviews,
+  transcripts,
+  type CodeSubmission,
+  type Feedback,
+  type Interview,
+  type NewCodeSubmission,
+  type NewFeedback,
+  type NewInterview,
+  type NewTranscript,
+  type Transcript,
+} from '../schema';
+import { isUuid } from './ids';
+
+export type InterviewPatch = Partial<Pick<NewInterview, 'status' | 'score' | 'ended_at'>>;
+
+// ─── interviews ─────────────────────────────────────────────────────────
+
+export async function createInterview(input: NewInterview): Promise<Interview> {
+  const [row] = await getDb().insert(interviews).values(input).returning();
+  return row;
+}
+
+/** The interview if it exists and belongs to userId, else null. */
+export async function getInterview(userId: string, id: string): Promise<Interview | null> {
+  if (!isUuid(id)) return null;
+  const [row] = await getDb()
+    .select()
+    .from(interviews)
+    .where(and(eq(interviews.id, id), eq(interviews.user_id, userId)))
+    .limit(1);
+  return row ?? null;
+}
+
+/** All of the user's interviews, newest first. */
+export async function listInterviews(userId: string): Promise<Interview[]> {
+  return getDb()
+    .select()
+    .from(interviews)
+    .where(eq(interviews.user_id, userId))
+    .orderBy(desc(interviews.created_at));
+}
+
+export async function updateInterview(
+  userId: string,
+  id: string,
+  patch: InterviewPatch,
+): Promise<Interview | null> {
+  if (!isUuid(id)) return null;
+  const [row] = await getDb()
+    .update(interviews)
+    .set(patch)
+    .where(and(eq(interviews.id, id), eq(interviews.user_id, userId)))
+    .returning();
+  return row ?? null;
+}
+
+async function ownsInterview(userId: string, interviewId: string): Promise<boolean> {
+  return (await getInterview(userId, interviewId)) !== null;
+}
+
+// ─── transcripts ────────────────────────────────────────────────────────
+
+/** Appends a turn. Returns null (and writes nothing) if the interview isn't the user's. */
+export async function insertTranscriptTurn(
+  userId: string,
+  input: NewTranscript,
+): Promise<Transcript | null> {
+  if (!(await ownsInterview(userId, input.interview_id))) return null;
+  const [row] = await getDb().insert(transcripts).values(input).returning();
+  return row;
+}
+
+/** The interview's turns in order, or [] if it isn't the user's. */
+export async function getTranscript(userId: string, interviewId: string): Promise<Transcript[]> {
+  if (!isUuid(interviewId)) return [];
+  return getDb()
+    .select(getTableColumns(transcripts))
+    .from(transcripts)
+    .innerJoin(interviews, eq(interviews.id, transcripts.interview_id))
+    .where(and(eq(transcripts.interview_id, interviewId), eq(interviews.user_id, userId)))
+    .orderBy(asc(transcripts.turn_index));
+}
+
+// ─── code_submissions ───────────────────────────────────────────────────
+
+/** Records a run or submission. Returns null if the interview isn't the user's. */
+export async function insertCodeSubmission(
+  userId: string,
+  input: NewCodeSubmission,
+): Promise<CodeSubmission | null> {
+  if (!(await ownsInterview(userId, input.interview_id))) return null;
+  const [row] = await getDb().insert(codeSubmissions).values(input).returning();
+  return row;
+}
+
+/** The interview's submissions, oldest first, or [] if it isn't the user's. */
+export async function listCodeSubmissions(
+  userId: string,
+  interviewId: string,
+): Promise<CodeSubmission[]> {
+  if (!isUuid(interviewId)) return [];
+  return getDb()
+    .select(getTableColumns(codeSubmissions))
+    .from(codeSubmissions)
+    .innerJoin(interviews, eq(interviews.id, codeSubmissions.interview_id))
+    .where(and(eq(codeSubmissions.interview_id, interviewId), eq(interviews.user_id, userId)))
+    .orderBy(asc(codeSubmissions.created_at));
+}
+
+// ─── feedback ───────────────────────────────────────────────────────────
+
+/** The interview's report, or null if there is none or it isn't the user's. */
+export async function getFeedback(userId: string, interviewId: string): Promise<Feedback | null> {
+  if (!isUuid(interviewId)) return null;
+  const [row] = await getDb()
+    .select(getTableColumns(feedback))
+    .from(feedback)
+    .innerJoin(interviews, eq(interviews.id, feedback.interview_id))
+    .where(and(eq(feedback.interview_id, interviewId), eq(interviews.user_id, userId)))
+    .limit(1);
+  return row ?? null;
+}
+
+/** Stores the report. Returns null if the interview isn't the user's. */
+export async function insertFeedback(userId: string, input: NewFeedback): Promise<Feedback | null> {
+  if (!(await ownsInterview(userId, input.interview_id))) return null;
+  const [row] = await getDb().insert(feedback).values(input).returning();
+  return row;
+}
+
+/** Distinct weak tags from the user's most recent reports (default: last 5). */
+export async function getRecentWeakTags(userId: string, reports = 5): Promise<string[]> {
+  const rows = await getDb()
+    .select({ weak_tags: feedback.weak_tags })
+    .from(feedback)
+    .innerJoin(interviews, eq(interviews.id, feedback.interview_id))
+    .where(eq(interviews.user_id, userId))
+    .orderBy(desc(feedback.created_at))
+    .limit(reports);
+  return [...new Set(rows.flatMap((r) => r.weak_tags))];
+}

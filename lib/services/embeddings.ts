@@ -1,11 +1,11 @@
 import 'server-only';
 import OpenAI from 'openai';
 import { serverEnv } from '@/app/src/lib/env';
-import { supabaseAdmin } from '@/app/src/lib/supabase/admin';
+import { matchProblems } from '@/lib/db/repo/problems';
+import { EMBEDDING_DIMENSIONS } from '@/lib/db/schema';
 import type { ProblemDifficulty, CodingProblem } from '@/lib/types/problem';
 
 const EMBEDDING_MODEL = 'text-embedding-3-small';
-const EMBEDDING_DIMENSIONS = 512;
 
 let _openai: OpenAI | null = null;
 
@@ -63,21 +63,16 @@ export async function searchProblemsBySimilarity(
 
   const queryEmbedding = await generateEmbedding(query);
 
-  const { data, error } = await supabaseAdmin().rpc('match_problems', {
-    query_embedding: JSON.stringify(queryEmbedding),
-    match_role: role ?? null,
-    match_difficulty: difficulty ?? null,
-    filter_tags: weakTags ?? null,
-    exclude_ids: excludeIds,
-    match_count: count,
+  const rows = await matchProblems({
+    embedding: queryEmbedding,
+    role,
+    difficulty,
+    tags: weakTags,
+    excludeIds,
+    count,
   });
 
-  if (error) {
-    console.error('[embeddings] match_problems RPC failed:', error.message);
-    return [];
-  }
-
-  return (data ?? []).map((row) => ({
+  return rows.map((row) => ({
     id: row.id,
     source: 'custom' as const,
     title: row.title,

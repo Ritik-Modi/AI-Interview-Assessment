@@ -2,28 +2,19 @@
 // seed-codeforces.ts — One-time seed script for Codeforces problems.
 //
 // Pulls all problems from the CF API, maps ratings to difficulty levels,
-// and inserts them into the Supabase `problems` table.
+// and replaces the Codeforces rows in the `problems` table. Metadata and
+// links only, never statements (plan §7.5).
 //
-// Run with:  npx tsx scripts/seed-codeforces.ts
-// (requires .env.local to be loaded — dotenv is handled below)
+// Run with:  pnpm exec tsx scripts/seed-codeforces.ts  (reads DATABASE_URL)
 // =====================================================================
 
-import 'dotenv/config';
-import { createClient } from '@supabase/supabase-js';
-
-// ─── Environment ─────────────────────────────────────────────────────────
-
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-if (!SUPABASE_URL || !SUPABASE_KEY) {
-  console.error('❌ Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in environment');
-  process.exit(1);
-}
-
-const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
+import type { NewProblem } from '../lib/db/schema';
+import {
+  describeDatabase,
+  openScriptDb,
+  replaceProblemsForSource,
+  requireDatabaseUrl,
+} from './lib/db';
 
 // ─── Types (inlined to avoid server-only import) ─────────────────────────
 
@@ -75,48 +66,31 @@ async function main() {
 
   // Filter to only rated problems (unrated have no difficulty signal)
   const ratedProblems = cfProblems.filter((p) => p.rating !== undefined);
-  console.log(`📊 ${ratedProblems.length} have ratings (skipping ${cfProblems.length - ratedProblems.length} unrated)`);
+  console.log(
+    `📊 ${ratedProblems.length} have ratings (skipping ${cfProblems.length - ratedProblems.length} unrated)`,
+  );
 
   // Map to DB insert shape
-  const rows = ratedProblems.map((p) => ({
+  const rows: NewProblem[] = ratedProblems.map((p) => ({
     title: p.name,
     description: `Solve "${p.name}" — a ${p.tags.join(', ')} problem from Codeforces.`,
     difficulty: ratingToDifficulty(p.rating),
     tags: p.tags,
     roles: ['swe', 'backend', 'frontend'],
-    test_cases: [] as unknown[],
+    test_cases: [],
     source: 'codeforces',
+    source_id: `${p.contestId}/${p.index}`,
+    source_url: `https://codeforces.com/problemset/problem/${p.contestId}/${p.index}`,
   }));
 
-  // Clear existing CF problems
-  console.log('🗑️  Clearing existing Codeforces problems from DB...');
-  const { error: deleteError } = await supabase
-    .from('problems')
-    .delete()
-    .eq('source', 'codeforces');
-
-  if (deleteError) {
-    throw new Error(`Failed to clear old problems: ${deleteError.message}`);
-  }
-
-  // Insert in batches of 500
-  const BATCH_SIZE = 500;
-  let inserted = 0;
-
-  console.log(`📤 Inserting ${rows.length} problems in batches of ${BATCH_SIZE}...`);
-
-  for (let i = 0; i < rows.length; i += BATCH_SIZE) {
-    const batch = rows.slice(i, i + BATCH_SIZE);
-    const { error } = await supabase.from('problems').insert(batch);
-
-    if (error) {
-      console.error(`  ⚠️  Batch ${Math.floor(i / BATCH_SIZE) + 1} failed:`, error.message);
-      continue;
-    }
-
-    inserted += batch.length;
-    const progress = Math.round((inserted / rows.length) * 100);
-    console.log(`  ✓ Batch ${Math.floor(i / BATCH_SIZE) + 1} — ${inserted}/${rows.length} (${progress}%)`);
+  const url = requireDatabaseUrl();
+  const { db, client } = openScriptDb(url);
+  let inserted: number;
+  try {
+    console.log(`📤 Replacing Codeforces problems in ${describeDatabase(url)}...`);
+    inserted = await replaceProblemsForSource(db, 'codeforces', rows);
+  } finally {
+    await client.end({ timeout: 5 });
   }
 
   console.log(`\n🎉 Done! Inserted ${inserted} Codeforces problems into the database.`);

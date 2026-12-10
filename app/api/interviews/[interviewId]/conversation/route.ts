@@ -1,8 +1,6 @@
 import { requireUserId } from '@/app/src/lib/auth';
-import { getInterview } from '@/app/src/lib/db/interviews';
-import { getTranscript } from '@/app/src/lib/db/transcripts';
-import { insertTranscriptTurn } from '@/app/src/lib/db/transcripts';
-import { getLatestResume, getResume } from '@/app/src/lib/db/resumes';
+import { getInterview, getTranscript, insertTranscriptTurn } from '@/lib/db/repo/interviews';
+import { getLatestResume, getResume } from '@/lib/db/repo/resumes';
 import {
   buildGreetingMessages,
   streamInterviewResponse,
@@ -19,25 +17,19 @@ export async function POST(
     const userId = await requireUserId();
     const { interviewId } = await params;
 
-    const interview = await getInterview(interviewId);
+    const interview = await getInterview(userId, interviewId);
     if (!interview) {
       return Response.json({ error: 'Interview not found' }, { status: 404 });
     }
-    if (interview.user_id !== userId) {
-      return Response.json({ error: 'Forbidden' }, { status: 403 });
-    }
     if (interview.status !== 'in_progress') {
-      return Response.json(
-        { error: 'Interview is not in progress' },
-        { status: 400 },
-      );
+      return Response.json({ error: 'Interview is not in progress' }, { status: 400 });
     }
 
     const body = await req.json();
     const action: string = body.action; // 'start' | 'message'
     const userText: string | undefined = body.text;
 
-    const existingTranscript = await getTranscript(interviewId);
+    const existingTranscript = await getTranscript(userId, interviewId);
 
     const history: ConversationTurn[] = existingTranscript.map((t) => ({
       role: t.speaker === 'ai' ? ('assistant' as const) : ('user' as const),
@@ -47,7 +39,7 @@ export async function POST(
     if (action === 'start' && history.length === 0) {
       const greeting = buildGreetingMessages();
       history.push(...greeting);
-      await insertTranscriptTurn({
+      await insertTranscriptTurn(userId, {
         interview_id: interviewId,
         turn_index: 0,
         speaker: 'user',
@@ -55,7 +47,7 @@ export async function POST(
       });
     } else if (action === 'message' && userText) {
       const turnIndex = existingTranscript.length;
-      await insertTranscriptTurn({
+      await insertTranscriptTurn(userId, {
         interview_id: interviewId,
         turn_index: turnIndex,
         speaker: 'user',
@@ -71,8 +63,7 @@ export async function POST(
 
     // Use the resume chosen for this interview if it belongs to the user,
     // otherwise the user's latest resume.
-    let resume = interview.resume_id ? await getResume(interview.resume_id) : null;
-    if (resume && resume.user_id !== userId) resume = null;
+    let resume = interview.resume_id ? await getResume(userId, interview.resume_id) : null;
     resume ??= await getLatestResume(userId);
 
     const config = {
@@ -93,7 +84,7 @@ export async function POST(
           }
 
           const aiTurnIndex = existingTranscript.length + 1;
-          await insertTranscriptTurn({
+          await insertTranscriptTurn(userId, {
             interview_id: interviewId,
             turn_index: aiTurnIndex,
             speaker: 'ai',

@@ -1,17 +1,19 @@
-import 'dotenv/config';
-import { createClient } from '@supabase/supabase-js';
+// =====================================================================
+// seed-leetcode.ts — LeetCode problem metadata via alfa-leetcode-api.
+//
+// Stores titles, tags, difficulty and links only, never statements
+// (plan §7.5; T16 decides whether this stays). Replaces the 'leetcode' rows.
+//
+// Run with:  pnpm exec tsx scripts/seed-leetcode.ts  (reads DATABASE_URL)
+// =====================================================================
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-if (!SUPABASE_URL || !SUPABASE_KEY) {
-  console.error('Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in environment');
-  process.exit(1);
-}
-
-const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
+import type { NewProblem } from '../lib/db/schema';
+import {
+  describeDatabase,
+  openScriptDb,
+  replaceProblemsForSource,
+  requireDatabaseUrl,
+} from './lib/db';
 
 const BASE_URL = 'https://alfa-leetcode-api.onrender.com';
 const PROBLEMS_PER_PAGE = 50;
@@ -76,43 +78,26 @@ async function main() {
 
   console.log(`Fetched ${allProblems.length} free LeetCode problems`);
 
-  const rows = allProblems.map((p) => ({
+  const rows: NewProblem[] = allProblems.map((p) => ({
     title: p.title,
     description: `Solve "${p.title}" on LeetCode. Tags: ${p.topicTags.map((t) => t.name).join(', ')}.`,
     difficulty: normalizeDifficulty(p.difficulty),
     tags: p.topicTags.map((t) => t.name),
     roles: ['swe', 'backend', 'frontend'],
-    test_cases: [] as unknown[],
+    test_cases: [],
     source: 'leetcode',
+    source_id: p.titleSlug,
+    source_url: `https://leetcode.com/problems/${p.titleSlug}/`,
   }));
 
-  console.log('Clearing existing LeetCode problems from DB...');
-  const { error: deleteError } = await supabase
-    .from('problems')
-    .delete()
-    .eq('source', 'leetcode');
-
-  if (deleteError) {
-    throw new Error(`Failed to clear old problems: ${deleteError.message}`);
-  }
-
-  const BATCH_SIZE = 500;
-  let inserted = 0;
-
-  console.log(`Inserting ${rows.length} problems in batches of ${BATCH_SIZE}...`);
-
-  for (let i = 0; i < rows.length; i += BATCH_SIZE) {
-    const batch = rows.slice(i, i + BATCH_SIZE);
-    const { error } = await supabase.from('problems').insert(batch);
-
-    if (error) {
-      console.error(`  Batch ${Math.floor(i / BATCH_SIZE) + 1} failed:`, error.message);
-      continue;
-    }
-
-    inserted += batch.length;
-    const progress = Math.round((inserted / rows.length) * 100);
-    console.log(`  Batch ${Math.floor(i / BATCH_SIZE) + 1} — ${inserted}/${rows.length} (${progress}%)`);
+  const url = requireDatabaseUrl();
+  const { db, client } = openScriptDb(url);
+  let inserted: number;
+  try {
+    console.log(`Replacing LeetCode problems in ${describeDatabase(url)}...`);
+    inserted = await replaceProblemsForSource(db, 'leetcode', rows);
+  } finally {
+    await client.end({ timeout: 5 });
   }
 
   console.log(`\nDone! Inserted ${inserted} LeetCode problems into the database.`);

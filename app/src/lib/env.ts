@@ -1,10 +1,11 @@
 // =====================================================================
-// env.ts — validated, typed access to server + public environment vars.
+// env.ts — validated, typed access to server environment variables.
 //
 //   • Import `serverEnv` ONLY from server code (route handlers, server
 //     components, server actions). It reads secrets and will throw if a
 //     required value is missing.
-//   • Import `publicEnv` from anywhere — it only exposes NEXT_PUBLIC_* values.
+//   • `databaseUrl()` validates only DATABASE_URL, so the data layer works
+//     even when unrelated secrets (R2, webhook) are not set in dev.
 //
 // Validation is lazy (on first access) so that importing a module that
 // pulls in env.ts doesn't crash the build when, say, a secret is only
@@ -14,9 +15,8 @@
 import { z } from 'zod';
 
 const serverSchema = z.object({
-  // Supabase
-  NEXT_PUBLIC_SUPABASE_URL: z.string().url(),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
+  // Postgres (local, CI or Neon), read by lib/db/client.ts
+  DATABASE_URL: z.string().url(),
   // Clerk
   CLERK_SECRET_KEY: z.string().min(1),
   CLERK_WEBHOOK_SIGNING_SECRET: z.string().min(1),
@@ -29,16 +29,9 @@ const serverSchema = z.object({
   OPENAI_API_KEY: z.string().min(1),
 });
 
-const publicSchema = z.object({
-  NEXT_PUBLIC_SUPABASE_URL: z.string().url(),
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
-});
-
 type ServerEnv = z.infer<typeof serverSchema>;
-type PublicEnv = z.infer<typeof publicSchema>;
 
 let _server: ServerEnv | null = null;
-let _public: PublicEnv | null = null;
 
 /** Server-only env. Throws if a required secret is missing. */
 export function serverEnv(): ServerEnv {
@@ -52,17 +45,11 @@ export function serverEnv(): ServerEnv {
   return _server;
 }
 
-/** Public env. Safe to read on client or server. */
-export function publicEnv(): PublicEnv {
-  if (_public) return _public;
-  const parsed = publicSchema.safeParse({
-    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
-    NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-  });
+/** DATABASE_URL only. Throws if it is missing or not a URL. */
+export function databaseUrl(): string {
+  const parsed = z.string().url().safeParse(process.env.DATABASE_URL);
   if (!parsed.success) {
-    const missing = parsed.error.issues.map((i) => i.path.join('.')).join(', ');
-    throw new Error(`[env] Invalid/missing public environment variables: ${missing}`);
+    throw new Error('[env] DATABASE_URL is missing or invalid');
   }
-  _public = parsed.data;
-  return _public;
+  return parsed.data;
 }

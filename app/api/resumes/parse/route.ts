@@ -7,7 +7,7 @@
 // =====================================================================
 
 import { requireUserId } from '@/app/src/lib/auth';
-import { createResume } from '@/app/src/lib/db/resumes';
+import { createResume } from '@/lib/db/repo/resumes';
 import { parseResume } from '@/app/src/lib/services/resume-parser';
 
 export const runtime = 'nodejs';
@@ -48,7 +48,10 @@ export async function POST(req: Request): Promise<Response> {
       return Response.json({ error: 'Unauthorized' }, { status: 401 });
     }
     if (message.includes('empty or could not be parsed')) {
-      return Response.json({ error: 'Could not extract text from PDF. Please upload a valid resume.' }, { status: 422 });
+      return Response.json(
+        { error: 'Could not extract text from PDF. Please upload a valid resume.' },
+        { status: 422 },
+      );
     }
     console.error('[/api/resumes/parse] Error:', message);
     return Response.json({ error: 'Failed to parse resume' }, { status: 500 });

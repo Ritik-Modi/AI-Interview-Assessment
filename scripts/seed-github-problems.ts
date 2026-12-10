@@ -5,13 +5,12 @@
 //   1. donnemartin/interactive-coding-challenges
 //   2. MaximAbramchuck/awesome-interview-questions
 //
-// Runs the parsers, then upserts into the Supabase `problems` table.
+// Runs the parsers, then replaces the 'github' rows in `problems`, with
+// attribution (source_url, source_id, license).
 //
-// Run with:  npx tsx scripts/seed-github-problems.ts
+// Run with:  pnpm exec tsx scripts/seed-github-problems.ts  (reads DATABASE_URL)
 // =====================================================================
 
-import 'dotenv/config';
-import { createClient } from '@supabase/supabase-js';
 import { execSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -20,35 +19,32 @@ import {
   parseAwesomeInterviewQuestions,
   type ParsedProblem,
 } from './parse-github-problems';
-
-// ─── Environment ─────────────────────────────────────────────────────────
-
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-if (!SUPABASE_URL || !SUPABASE_KEY) {
-  console.error('Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in environment');
-  process.exit(1);
-}
-
-const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
+import type { NewProblem } from '../lib/db/schema';
+import {
+  describeDatabase,
+  openScriptDb,
+  replaceProblemsForSource,
+  requireDatabaseUrl,
+} from './lib/db';
 
 // ─── Config ──────────────────────────────────────────────────────────────
 
 const DATA_DIR = path.resolve(__dirname, '..', 'data');
 
+// license: SPDX id stored on each row. ICC is Apache-2.0 (keep its NOTICE).
+// AIQ rows are links to third-party pages, so no license is claimed (T16 reviews).
 const REPOS = [
   {
     name: 'interactive-coding-challenges',
     url: 'https://github.com/donnemartin/interactive-coding-challenges.git',
     localDir: path.join(DATA_DIR, 'interactive-coding-challenges'),
+    license: 'Apache-2.0',
   },
   {
     name: 'awesome-interview-questions',
     url: 'https://github.com/MaximAbramchuck/awesome-interview-questions.git',
     localDir: path.join(DATA_DIR, 'awesome-interview-questions'),
+    license: null,
   },
 ];
 
@@ -94,19 +90,8 @@ async function main() {
     return;
   }
 
-  // Step 3: Clear existing GitHub problems
-  console.log('\nClearing existing GitHub problems from DB...');
-  const { error: deleteError } = await supabase
-    .from('problems')
-    .delete()
-    .eq('source', 'github');
-
-  if (deleteError) {
-    throw new Error(`Failed to clear old problems: ${deleteError.message}`);
-  }
-
-  // Step 4: Insert in batches
-  const rows = allProblems.map((p) => ({
+  // Step 3: Replace the GitHub rows
+  const toRow = (p: ParsedProblem, license: string | null): NewProblem => ({
     title: p.title,
     description: p.description,
     difficulty: p.difficulty,
@@ -114,27 +99,25 @@ async function main() {
     roles: p.roles,
     test_cases: p.test_cases,
     source: 'github',
+    source_id: p.external_id,
+    source_url: p.url,
+    license,
     solution_code: p.solution_code || null,
     language: p.language || null,
-  }));
+  });
+  const rows: NewProblem[] = [
+    ...iccProblems.map((p) => toRow(p, REPOS[0].license)),
+    ...aiqProblems.map((p) => toRow(p, REPOS[1].license)),
+  ];
 
-  const BATCH_SIZE = 500;
-  let inserted = 0;
-
-  console.log(`Inserting ${rows.length} problems in batches of ${BATCH_SIZE}...`);
-
-  for (let i = 0; i < rows.length; i += BATCH_SIZE) {
-    const batch = rows.slice(i, i + BATCH_SIZE);
-    const { error } = await supabase.from('problems').insert(batch);
-
-    if (error) {
-      console.error(`  Batch ${Math.floor(i / BATCH_SIZE) + 1} failed:`, error.message);
-      continue;
-    }
-
-    inserted += batch.length;
-    const progress = Math.round((inserted / rows.length) * 100);
-    console.log(`  Batch ${Math.floor(i / BATCH_SIZE) + 1} — ${inserted}/${rows.length} (${progress}%)`);
+  const url = requireDatabaseUrl();
+  const { db, client } = openScriptDb(url);
+  let inserted: number;
+  try {
+    console.log(`\nReplacing GitHub problems in ${describeDatabase(url)}...`);
+    inserted = await replaceProblemsForSource(db, 'github', rows);
+  } finally {
+    await client.end({ timeout: 5 });
   }
 
   console.log(`\nDone! Inserted ${inserted} GitHub problems into the database.`);

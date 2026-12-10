@@ -12,88 +12,94 @@
 // =====================================================================
 
 import { useState, useCallback, useRef } from 'react';
-import type { ResumesRow } from '@/app/src/lib/supabase/types';
+import type { Resume } from '@/lib/db/schema';
+
+/** A resume row as the API returns it (JSON turns dates into ISO strings). */
+type ResumeJson = Omit<Resume, 'created_at'> & { created_at: string };
 
 type UploadState = 'idle' | 'uploading' | 'parsing' | 'done' | 'error';
 
 type Props = {
-  onComplete?: (resume: ResumesRow) => void;
-  existingResume?: ResumesRow | null;
+  onComplete?: (resume: ResumeJson) => void;
+  existingResume?: ResumeJson | null;
 };
 
 export function ResumeUpload({ onComplete, existingResume }: Props) {
   const [state, setState] = useState<UploadState>(existingResume ? 'done' : 'idle');
   const [error, setError] = useState<string | null>(null);
-  const [resume, setResume] = useState<ResumesRow | null>(existingResume ?? null);
+  const [resume, setResume] = useState<ResumeJson | null>(existingResume ?? null);
   const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const handleFile = useCallback(async (file: File) => {
-    setError(null);
+  const handleFile = useCallback(
+    async (file: File) => {
+      setError(null);
 
-    // Validate client-side
-    if (file.type !== 'application/pdf') {
-      setError('Only PDF files are accepted.');
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      setError('File must be under 10 MB.');
-      return;
-    }
-
-    try {
-      // Step 1: Get presigned upload URL
-      setState('uploading');
-      const uploadRes = await fetch('/api/resumes/upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fileName: file.name,
-          fileSize: file.size,
-          contentType: file.type,
-        }),
-      });
-
-      if (!uploadRes.ok) {
-        const data = await uploadRes.json();
-        throw new Error(data.error || 'Failed to get upload URL');
+      // Validate client-side
+      if (file.type !== 'application/pdf') {
+        setError('Only PDF files are accepted.');
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        setError('File must be under 10 MB.');
+        return;
       }
 
-      const { uploadUrl, r2Key, fileName } = await uploadRes.json();
+      try {
+        // Step 1: Get presigned upload URL
+        setState('uploading');
+        const uploadRes = await fetch('/api/resumes/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fileName: file.name,
+            fileSize: file.size,
+            contentType: file.type,
+          }),
+        });
 
-      // Step 2: Upload directly to R2
-      const putRes = await fetch(uploadUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': file.type },
-        body: file,
-      });
+        if (!uploadRes.ok) {
+          const data = await uploadRes.json();
+          throw new Error(data.error || 'Failed to get upload URL');
+        }
 
-      if (!putRes.ok) {
-        throw new Error('Failed to upload file to storage');
+        const { uploadUrl, r2Key, fileName } = await uploadRes.json();
+
+        // Step 2: Upload directly to R2
+        const putRes = await fetch(uploadUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': file.type },
+          body: file,
+        });
+
+        if (!putRes.ok) {
+          throw new Error('Failed to upload file to storage');
+        }
+
+        // Step 3: Parse (extract text + LLM summarization)
+        setState('parsing');
+        const parseRes = await fetch('/api/resumes/parse', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ r2Key, fileName }),
+        });
+
+        if (!parseRes.ok) {
+          const data = await parseRes.json();
+          throw new Error(data.error || 'Failed to parse resume');
+        }
+
+        const { resume: parsedResume } = await parseRes.json();
+        setResume(parsedResume);
+        setState('done');
+        onComplete?.(parsedResume);
+      } catch (err) {
+        setState('error');
+        setError(err instanceof Error ? err.message : 'Something went wrong');
       }
-
-      // Step 3: Parse (extract text + LLM summarization)
-      setState('parsing');
-      const parseRes = await fetch('/api/resumes/parse', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ r2Key, fileName }),
-      });
-
-      if (!parseRes.ok) {
-        const data = await parseRes.json();
-        throw new Error(data.error || 'Failed to parse resume');
-      }
-
-      const { resume: parsedResume } = await parseRes.json();
-      setResume(parsedResume);
-      setState('done');
-      onComplete?.(parsedResume);
-    } catch (err) {
-      setState('error');
-      setError(err instanceof Error ? err.message : 'Something went wrong');
-    }
-  }, [onComplete]);
+    },
+    [onComplete],
+  );
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
@@ -121,9 +127,7 @@ export function ResumeUpload({ onComplete, existingResume }: Props) {
           </div>
           <div style={{ flex: 1 }}>
             <div style={styles.fileName}>{resume.file_name || 'Resume'}</div>
-            <div style={styles.meta}>
-              Parsed · {resume.skills?.length ?? 0} skills extracted
-            </div>
+            <div style={styles.meta}>Parsed · {resume.skills?.length ?? 0} skills extracted</div>
           </div>
           <button onClick={handleReplace} style={styles.replaceBtn}>
             Replace
@@ -229,7 +233,16 @@ export function ResumeUpload({ onComplete, existingResume }: Props) {
 /* ─── Icons ─── */
 function UploadIcon() {
   return (
-    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--muted-foreground)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg
+      width="32"
+      height="32"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="var(--muted-foreground)"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
       <polyline points="17 8 12 3 7 8" />
       <line x1="12" y1="3" x2="12" y2="15" />
@@ -239,7 +252,16 @@ function UploadIcon() {
 
 function PdfIcon() {
   return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent, #3b82f6)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="var(--accent, #3b82f6)"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
       <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
       <polyline points="14 2 14 8 20 8" />
       <line x1="16" y1="13" x2="8" y2="13" />
@@ -251,7 +273,16 @@ function PdfIcon() {
 
 function ErrorIcon() {
   return (
-    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--error, #ef4444)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg
+      width="32"
+      height="32"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="var(--error, #ef4444)"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
       <circle cx="12" cy="12" r="10" />
       <line x1="15" y1="9" x2="9" y2="15" />
       <line x1="9" y1="9" x2="15" y2="15" />
@@ -261,9 +292,20 @@ function ErrorIcon() {
 
 function Spinner() {
   return (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" style={{ animation: 'spin 1s linear infinite' }}>
+    <svg
+      width="28"
+      height="28"
+      viewBox="0 0 24 24"
+      fill="none"
+      style={{ animation: 'spin 1s linear infinite' }}
+    >
       <circle cx="12" cy="12" r="10" stroke="var(--stroke-soft)" strokeWidth="2.5" />
-      <path d="M12 2a10 10 0 0 1 10 10" stroke="var(--accent, #3b82f6)" strokeWidth="2.5" strokeLinecap="round" />
+      <path
+        d="M12 2a10 10 0 0 1 10 10"
+        stroke="var(--accent, #3b82f6)"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+      />
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </svg>
   );
