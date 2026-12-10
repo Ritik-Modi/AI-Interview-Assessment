@@ -59,11 +59,28 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
     - **Contracts:** `RunResult`, `TestCase` and `JudgeResult` in `lib/executor/judge.ts`. `ExecutorUnavailableError` maps to HTTP 503.
     - **Known gap:** `/api/problems/evaluate` grades the problem text the client sends. T6 fixes it.
 
-- [ ] **T1 Lint baseline + project hygiene**
+- [x] **T1 Lint baseline + project hygiene**
   - Fix the 19 existing ESLint errors (mostly `any` in scripts and services) so `pnpm lint` passes on the whole repo.
   - Add `format` and `format:check` scripts (Prettier is already installed) and a `.env.example` listing every variable with a comment.
   - Add `lib/brand.ts` holding the product name (D12).
   - Add a GitHub Actions CI file running typecheck, lint, test and build. Commit it, but don't push.
+  - **Handoff (T1, commit 7319b6b)**
+    - **Built:**
+      - `pnpm lint` (`eslint .`) passes with 0 errors and 0 warnings on all 113 files (app, lib, scripts, test, configs). No `eslint-disable` anywhere. `eslint.config.mjs` also ignores `node_modules.nosync`, `data/`, `coverage/` and `InterviewAI Design System/`.
+      - The `any`s are gone because the Supabase `Database` type now declares the `match_problems` RPC (`MatchProblemsRow`) and `ProblemsInsert.embedding`. T2 deletes these types anyway.
+      - React-hooks errors fixed in the session pages: `interviewId` is read from the URL instead of copied into state by an effect; problem switching resets editor state in `goToProblem()` instead of an effect; the "latest callback" ref is updated in an effect. Dead code removed (`beginListening`, `saveTranscriptTurn`, unused vars). `app/page.tsx` uses `<Link>`.
+      - `.prettierrc.json` (semicolons, single quotes, trailing commas, width 100, tailwind plugin): the style that most existing files already follow.
+      - `.env.example` with every variable the code or Clerk reads, including `AI_MODEL_<TASK>` and `PISTON_URL`.
+      - `lib/brand.ts` (`BRAND_NAME`, `BRAND_TAGLINE`), used in the root metadata and the landing footer.
+      - `.github/workflows/ci.yml`: install, typecheck, lint, format:check, test and build on push and PR (Node 26, pnpm 12, dummy env). Checked locally with `.env.local` hidden and only the CI env set: build and tests pass.
+    - **Contracts:** new code must pass `pnpm format:check`. `.prettierignore` ends with a list of 90 legacy files that are not formatted yet. I did not reformat the repo, to keep this diff reviewable. When you touch one of those files, run `pnpm exec prettier --write <file>` and delete its line from the list. Escape `[` and `]` in paths there.
+    - **Bug fixed:** `submitCode` in `app/coding/session/page.tsx` was missing `language` from its deps, so a submission could send the old language.
+    - **Run & verify:** `pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build`.
+    - **Gotchas:**
+      - Turbopack refuses to build in a `git worktree` outside the repo, because the `node_modules` symlink points outside the project root. Build in this checkout.
+      - pnpm lists `ai` and `dotenv` as "awaiting approval" (skills). This is harmless and needs no action.
+      - T2 must remove the Supabase vars from `.env.example` and the CI env, and add `DATABASE_URL`. CI will then also need a Postgres service for the integration tests.
+      - The dashboard still falls back to a hard-coded user name (`'Ritik Modi'`) when Clerk has no full name. That is out of scope here; fix it when the dashboard is next touched.
 
 - [ ] **T2 Drizzle + Postgres data layer (D1)**
   - `brew install pgvector`. Create `interview_dev` and `interview_test` databases with `vector` and `pg_trgm`.
