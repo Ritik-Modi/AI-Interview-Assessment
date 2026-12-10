@@ -82,7 +82,7 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
       - T2 must remove the Supabase vars from `.env.example` and the CI env, and add `DATABASE_URL`. CI will then also need a Postgres service for the integration tests.
       - The dashboard still falls back to a hard-coded user name (`'Ritik Modi'`) when Clerk has no full name. That is out of scope here; fix it when the dashboard is next touched.
 
-- [ ] **T2 Drizzle + Postgres data layer (D1)**
+- [x] **T2 Drizzle + Postgres data layer (D1)**
   - `brew install pgvector`. Create `interview_dev` and `interview_test` databases with `vector` and `pg_trgm`.
   - Write a Drizzle schema in `lib/db/schema/*` matching `supabase/schema.sql`, plus:
     - attribution columns on `problems`: `source`, `source_url`, `source_id`, `license`, `original`;
@@ -92,6 +92,35 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
   - Port `app/src/lib/db/*` and every `supabaseAdmin()` call (routes, problem cache, selector, scripts) to Drizzle repository functions that take `userId`. Then remove supabase-js, `app/src/lib/supabase/*` and `supabase/schema.sql`.
   - Vitest integration project on `interview_test`: migrate once, truncate between tests. Add an "A cannot read B" test for interviews, transcripts, resumes and submissions.
   - Update `env.ts` to require `DATABASE_URL` and drop the Supabase variables.
+  - **Handoff (T2, commit 8c8ee7c)**
+    - **Built:**
+      - Drizzle 0.45 + postgres-js 4 + drizzle-kit 0.31. Schema in `lib/db/schema/{enums,users,problems,interviews}.ts`. Tables: `users`, `resumes`, `problems`, `user_problem_history`, `interviews`, `transcripts`, `code_submissions`, `feedback`. Enums: `interview_type`, `interview_status`, `problem_difficulty`, `speaker_role`. Same columns, indexes, checks and cascades as the old `schema.sql`.
+      - `problems` gained `source_url`, `source_id`, `license` (SPDX), `original` (bool, default false). The embedding is `vector(512)` (`EMBEDDING_DIMENSIONS`) with an HNSW `vector_cosine_ops` index. The old `external_id`/`url` fields map to `source_id`/`source_url`.
+      - Migrations in `drizzle/`: `0000_extensions` (vector, pg_trgm, hand-written), `0001_initial_schema` (generated), `0002_users_updated_at_trigger` (hand-written).
+      - `lib/db/connection.ts`: `createDb(url)`, `isLocalDatabaseUrl`, `databaseName` (not server-only). `lib/db/client.ts`: `getDb()` / `closeDb()` (server-only, one pool on `globalThis`). `lib/db/migrate.ts`: `runMigrations(url)`.
+      - Repo functions (all user-owned ones take `userId` first):
+        - `repo/users.ts`: `getUser`, `upsertUser`, `updateUser`, `deleteUser`.
+        - `repo/resumes.ts`: `createResume`, `getResume`, `listResumes`, `getLatestResume`, `updateResume`, `deleteResume`.
+        - `repo/interviews.ts`: `createInterview`, `getInterview`, `listInterviews`, `updateInterview`, `insertTranscriptTurn`, `getTranscript`, `insertCodeSubmission`, `listCodeSubmissions`, `getFeedback`, `insertFeedback`, `getRecentWeakTags`.
+        - `repo/problems.ts`: `getProblem`, `getProblemTestCases`, `listProblems`, `countProblems`, `latestProblemCreatedAt`, `matchProblems` (replaces the `match_problems` RPC), `getSeenProblemIds`, `recordProblemsShown`, `recordProblemAttempt`.
+        - `repo/ids.ts`: `isUuid`.
+      - All routes, `problems-cache.ts`, `problem-selector.ts`, `embeddings.ts`, `auth.ts` and the seed/backfill scripts are ported. `scripts/migrate-add-github-columns.ts` is deleted (the schema has those columns). Seed scripts now write attribution (ICC rows get `Apache-2.0`).
+      - supabase-js, `@supabase/ssr`, `app/src/lib/supabase/*`, `app/src/lib/db/*` and `supabase/schema.sql` are removed. `publicEnv()` is removed (it only held Supabase vars).
+      - Vitest projects `unit` and `integration` (`*.int.test.ts`). 51 tests: 25 unit, 15 repo basics (`lib/db/repo/repo.int.test.ts`), 11 "A cannot read or write B" (`lib/db/repo/ownership.int.test.ts`) for interviews, transcripts, resumes, code submissions, feedback and problem history.
+      - CI has a `pgvector/pgvector:pg17` service; it runs `db:migrate` on `interview_ci` and the integration tests on `interview_test`.
+    - **Contracts for T3+:**
+      - Env: `DATABASE_URL` (required; `databaseUrl()` in `env.ts` validates only it, `serverEnv()` also requires it), `TEST_DATABASE_URL` (name must end in `_test`), `SEED_ALLOW_REMOTE=1` (lets `db:seed` hit a non-local DB). TLS is `require` for any non-local host unless the URL has `sslmode`. A Neon `-pooler` host turns prepared statements off.
+      - Routes and services call `lib/db/repo/*` only. Scripts can't import the repo (it is server-only): they use `scripts/lib/db.ts` (`openScriptDb`, `requireDatabaseUrl`, `replaceProblemsForSource`) plus the schema.
+      - Child rows are owned through `interviews.user_id`. Repo reads join `interviews`; writes return `null` and write nothing if the interview isn't the caller's. A foreign, unknown or non-UUID id gives `null`/`[]`, and routes answer 404. The old 403 "Forbidden" for another user's interview or resume is now 404.
+      - Column keys are snake_case in TS so API JSON is unchanged. Timestamps are `Date` in code, ISO strings in JSON (client types: see `ResumeJson` in `ResumeUpload.tsx`).
+      - Schema change flow: edit `lib/db/schema/*` → `pnpm db:generate` (or `drizzle-kit generate --custom` for raw SQL) → `pnpm db:migrate` → commit the migration. Add an ownership test for every new user-owned table.
+    - **Run & verify:** `pnpm db:migrate && pnpm db:seed && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build`. `pnpm test:unit` / `pnpm test:integration` run one project. `TEST_DATABASE_URL= pnpm test` skips integration.
+    - **Gotchas:**
+      - The Homebrew pgvector bottle only ships for Postgres 18/19. pgvector 0.8.7 was built from source into Postgres 17 (`make PG_CONFIG=/opt/homebrew/opt/postgresql@17/bin/pg_config install`). A `brew upgrade postgresql@17` may drop it; rebuild with the same command (also in `docs/01-data-layer.md`).
+      - `.env.local` now has `DATABASE_URL` (interview_dev) and `TEST_DATABASE_URL` (interview_test); the empty Supabase lines are gone. Vitest reads only `TEST_DATABASE_URL` from `.env.local`.
+      - postgres-js v4: pass arrays through Drizzle helpers (`inArray`, `notInArray`, `arrayOverlaps`, `arrayContains`). A JS array interpolated into a raw `sql` template expands to a list of params, not one array param.
+      - Smoke: without a session, Clerk's `auth.protect()` in `proxy.ts` answers API routes with a 307 to `/sign-in`, not a 401 (unchanged from before). The Clerk webhook was checked end to end with a locally signed svix event: it upserted a user into `interview_dev`. With the real `.env.local` it returns 500 until `CLERK_WEBHOOK_SIGNING_SECRET` is set (T3).
+      - `lib/services/skill-memory.PROTOTYPE.html` is an untracked file that isn't mine; I left it alone.
 
 - [ ] **T3 👤 Neon + Vercel production setup**
   - Ritik creates (or approves) a Neon project in the region closest to Mumbai, and a Vercel project.
