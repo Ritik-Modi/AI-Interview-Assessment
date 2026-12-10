@@ -386,7 +386,7 @@ export default function DashboardPage() {
                 {loading ? 'Loading…' : `Your last ${recentInterviews.length} session${recentInterviews.length !== 1 ? 's' : ''}`}
               </div>
             </div>
-            <Button variant="ghost" size="sm">
+            <Button variant="ghost" size="sm" onClick={() => router.push('/history')}>
               View all
             </Button>
           </div>
