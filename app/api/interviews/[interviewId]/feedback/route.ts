@@ -3,6 +3,7 @@ import { getInterview, updateInterview } from '@/app/src/lib/db/interviews';
 import { getTranscript } from '@/app/src/lib/db/transcripts';
 import { getFeedback, insertFeedback } from '@/app/src/lib/db/feedback';
 import { generateFeedback } from '@/lib/services/feedback-generator';
+import { modelLabel } from '@/lib/ai/models';
 
 export const runtime = 'nodejs';
 
@@ -80,7 +81,7 @@ export async function POST(
       weaknesses: result.weaknesses,
       weak_tags: result.weak_tags,
       suggestions: result.suggestions,
-      model: 'claude-sonnet-4',
+      model: modelLabel('report'),
     });
 
     await updateInterview(interviewId, { score: result.score });
