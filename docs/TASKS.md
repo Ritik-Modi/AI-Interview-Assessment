@@ -1,0 +1,268 @@
+# Build tasks (one T3 thread per task, run in order)
+
+Source of truth: [BUILD-PLAN-v2.md](./BUILD-PLAN-v2.md) (called "the plan" below; § numbers refer to it). Each thread does exactly one task, commits on `main` in this checkout (no push), ticks its box here, and adds a short "Handoff" note under the task: what was built, how to run it, and what the next task must know.
+
+Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings or a review. The thread builds everything it can without that input, then stops and lists the exact steps left for Ritik.
+
+## Decisions locked with defaults (until Ritik overrides)
+
+| # | Decision | Default |
+|---|---|---|
+| D1 | Database host | **Neon Postgres** (closest region to Mumbai) via **Drizzle + postgres-js**. Local Postgres 17 for dev and tests. Supabase was never provisioned, so no data moves. supabase-js is removed in T2. |
+| D2 | Auth | Keep Clerk. |
+| D3 | Text LLMs | AI SDK router (`lib/ai/models.ts`). Anthropic defaults (Haiku 5.5 / Sonnet 5.5), OpenAI as the configured fallback per task. No free tiers that train on data for real users (§4.10). |
+| D4 | Voice stack | LiveKit Agents for Node, self-hosted worker on a Mumbai VM, LiveKit Cloud media. STT and TTS vendors are picked by the T12 bake-off (Sarvam vs Deepgram). Browser Web Speech stays as a fallback behind a flag. |
+| D5 | Code execution | Self-hosted Piston on an isolated Linux VM with no egress, behind our own executor API with a queue. There is no Docker on the Mac, so dev runs against the VM (or Docker Desktop if Ritik installs it). |
+| D6 | Problem format | stdin/stdout only in v1. Languages: C++, Java, Python, JavaScript. |
+| D7 | Content | Original problems and questions only, plus Apache/MIT sources with attribution. LeetCode and Codeforces give metadata, links and user stats only (§7.5). |
+| D8 | Payments | Polar, priced in INR, behind a `billing` interface. Smallest purchase ₹299 (§9.3). |
+| D9 | Interview language | The AI speaks English and accepts Hinglish answers. |
+| D10 | Age gate | 18+ at launch (§8.3). |
+| D11 | First tracks | SDE fresher and Frontend. Non-tech tracks after launch, chosen from sign-up data. |
+| D12 | Brand | Working name "InterviewAI" in code and UI copy. One config constant, so a rename is cheap. |
+
+## Environment facts (checked 10 Dec 2026)
+
+- macOS 27.2 (arm64), Node v26.15, pnpm 12.28. Next 16.2.9, React 19.2, AI SDK 7.1, Vitest 5.1, Zod 4.
+- **The repo sits in iCloud-synced Desktop.** Dependencies install into `node_modules.nosync`, and `node_modules` is a symlink to it. Never recreate a plain `node_modules` folder. If a tool hangs reading files, check for iCloud "dataless" files first (`ls -lO`).
+- Postgres 17.9 runs through Homebrew (`brew services`) on localhost:5432 as the current macOS user. pgvector is **not** installed yet (`brew install pgvector`, in T2).
+- No Docker.
+- `.env.local` has Clerk and the OpenAI and Anthropic keys. The Supabase and webhook values are empty. `PISTON_URL` points at the dead public API, so the run endpoint returns 503 until T4.
+- The Anthropic account has no credit (seen 10 Dec). Live LLM calls fail until it is topped up, or until `AI_MODEL_<TASK>` points at OpenAI.
+- Git remote: `origin` = `github.com:Ritik-Modi/AI-Interview-Assessment`. **Do not push.**
+
+## Rules for every task
+
+- Read `AGENTS.md` first. **Next 16 differs from your training data:** read the relevant guide in `node_modules/next/dist/docs/` before writing routes, caching, the proxy, server actions or metadata.
+- Follow the plan. TypeScript strict. Keep code simple and explainable. Domain logic goes in plain modules under `lib/<domain>/` with unit tests, not in components or route handlers.
+- **Every data access takes `userId` and filters by it.** No route trusts an id from the client without an ownership check. Add an "A cannot read B" test for every new user-owned table.
+- LLMs: call `modelFor(task)` only, never a model ID in code. Use structured output with Zod. Treat resume, JD, transcript and code as data in prompts, never as instructions. Scores and plans are computed in code; the LLM writes wording only.
+- No PII or resume text in logs or analytics. No secrets in the repo. Vendors (R2, LiveKit, STT/TTS, Polar, PostHog, Sentry) must have a dev fallback or skip cleanly when their keys are missing.
+- UI: use the design system in `app/src/components/ds` and the tokens in `app/src/styles`. Convert any `.jsx` component you touch to `.tsx`. Pages must work at 360px width, except the coding editor, which shows a "use a desktop" notice.
+- Run CLIs non-interactively (`--yes`, `</dev/null`, `CI=1`). Stop any dev server you start.
+- These must pass before committing: `pnpm typecheck`, `pnpm lint` (no new errors in files you touched), `pnpm test`, `pnpm build`. From T2 on, also `pnpm db:migrate` on the dev DB. Run a manual smoke check when routes or UI change.
+- One commit per task (or a few clear ones), then a separate commit that ticks the box and adds the handoff note.
+
+## Tasks
+
+### M0 · Fix foundations
+
+- [x] **T0 M0 code fixes (done in thread sess_bc6abf6f)**
+  - **Handoff (T0, commits a40fa3a..6df102c)**
+    - **Built:**
+      - `lib/ai/models.ts`: `modelFor(task)`, `resolveModelSpec`, `modelLabel`. Tasks are `interview`, `followup`, `hint`, `evaluate`, `report` and `parse`. Override any of them with `AI_MODEL_<TASK>=provider:model`.
+      - All LLM calls use AI SDK structured output.
+      - The interviewer gets the resume summary and is honest about being an AI.
+      - `lib/executor/judge.ts` holds the backend-agnostic judge (normalised output compare, compile-error stop, bounded concurrency). `lib/executor/piston.ts` is the Piston client with limits and no public fallback.
+      - The execute route checks interview ownership.
+      - Vitest is set up (`pnpm test`, 25 tests). Config is `vitest.config.mts`, which stubs `server-only`.
+    - **Contracts:** `RunResult`, `TestCase` and `JudgeResult` in `lib/executor/judge.ts`. `ExecutorUnavailableError` maps to HTTP 503.
+    - **Known gap:** `/api/problems/evaluate` grades the problem text the client sends. T6 fixes it.
+
+- [ ] **T1 Lint baseline + project hygiene**
+  - Fix the 19 existing ESLint errors (mostly `any` in scripts and services) so `pnpm lint` passes on the whole repo.
+  - Add `format` and `format:check` scripts (Prettier is already installed) and a `.env.example` listing every variable with a comment.
+  - Add `lib/brand.ts` holding the product name (D12).
+  - Add a GitHub Actions CI file running typecheck, lint, test and build. Commit it, but don't push.
+
+- [ ] **T2 Drizzle + Postgres data layer (D1)**
+  - `brew install pgvector`. Create `interview_dev` and `interview_test` databases with `vector` and `pg_trgm`.
+  - Write a Drizzle schema in `lib/db/schema/*` matching `supabase/schema.sql`, plus:
+    - attribution columns on `problems`: `source`, `source_url`, `source_id`, `license`, `original`;
+    - an HNSW index in place of IVFFlat.
+  - Migrations live in `drizzle/`. Add `db:generate`, `db:migrate` and `db:seed` scripts.
+  - `lib/db/client.ts` uses postgres-js for both local and Neon URLs.
+  - Port `app/src/lib/db/*` and every `supabaseAdmin()` call (routes, problem cache, selector, scripts) to Drizzle repository functions that take `userId`. Then remove supabase-js, `app/src/lib/supabase/*` and `supabase/schema.sql`.
+  - Vitest integration project on `interview_test`: migrate once, truncate between tests. Add an "A cannot read B" test for interviews, transcripts, resumes and submissions.
+  - Update `env.ts` to require `DATABASE_URL` and drop the Supabase variables.
+
+- [ ] **T3 👤 Neon + Vercel production setup**
+  - Ritik creates (or approves) a Neon project in the region closest to Mumbai, and a Vercel project.
+  - The thread sets the Vercel function region to `bom1` (`vercel.json`), documents the env vars, runs migrations on Neon, and adds `pnpm db:migrate` to the deploy flow.
+  - Clerk webhook signing secret set, and the webhook verified end to end.
+  - Done when a preview deploy signs a user in and the user row appears in Neon.
+
+- [ ] **T4 👤 Executor service on an isolated VM (D5)**
+  - `executor/` folder: a small Node HTTP service (Fastify or plain `node:http`) with:
+    - shared-secret auth;
+    - a BullMQ queue on local Redis, with concurrency control;
+    - one execution per submission that runs all test cases through a per-language stdin harness for C++, Java, Python and JavaScript;
+    - limits for CPU time, wall time, memory, process count, output size and file size.
+  - Infra scripts in `infra/executor/`: cloud-init or bash for Ubuntu with Piston, Redis and the service; a firewall with no egress where only the app can reach the API; a weekly rebuild note.
+  - App side: `lib/executor/remote.ts` implements the same `RunFn` and judge contract against `EXECUTOR_URL` + `EXECUTOR_SECRET`, chosen by env. The Piston-direct path stays for dev.
+  - Write the §10.3 sandbox security suite as a script (`pnpm executor:security`) and record the results in `docs/NOTES.md`.
+  - 👤 Ritik creates the VM (DigitalOcean BLR1 or AWS Mumbai) and provides SSH access.
+
+- [ ] **T5 Observability: Sentry, PostHog, smoke e2e**
+  - Sentry for server and client, with PII scrubbing. PostHog for funnels: sign-up, first session, first run. No resume or transcript text in any event.
+  - Both skip cleanly without keys.
+  - Playwright set up, with a smoke test: sign in through a Clerk test user → start a coding session → run code against a stubbed executor.
+
+- [ ] **T6 Secure the coding round with server-owned problems**
+  - `/api/problems/evaluate`, `hint` and `followup` take a `problemId` and load the problem from the DB. They ignore client-sent problem text.
+  - Visible and hidden test split on problems (`test_cases` gets `hidden: boolean`). Hidden inputs and outputs are never returned to the client.
+  - Evaluation combines the judge result (computed in code) with the LLM's quality notes.
+  - Exit check for M0: 5–10 friends can finish a technical screen and a coding session end to end.
+
+### M1 · Voice v2: resume and project round
+
+- [ ] **T7 Interview round engine (state machine)**
+  - `lib/interview/round.ts`: a deterministic state machine with phases (intro → project deep-dive ×2 → CS fundamentals ×2 → wrap-up), a time budget per phase, questions left, and idle rules (20 s nudge, 60 s check-in, 3 min end).
+  - The LLM phrases questions within the current phase only.
+  - Running interview state summary: questions asked, claims made, open probes. Each turn sends the state, the last 6 turns and a stable system prompt (for prompt caching).
+  - Pre-session context pack: resume digest of about 800 tokens, 3–5 project cards, top weak skills, round plan.
+  - Unit tests for phase transitions, time overrun and idle handling. The current text/HTTP interview uses this engine, so it works before the voice work lands.
+
+- [ ] **T8 Rubric reports v2 with cited turns**
+  - `rubrics` and `rubric_scores` tables. Rubric definitions with 1–4 anchors per item for the technical screen and the coding round.
+  - The report model returns per-item scores and claims, each citing transcript turn IDs. Code checks that every quoted span exists and drops claims that fail. The total is computed in code. Temperature 0.
+  - Report page shows the rubric, the cited evidence and "insufficient evidence" for empty or off-topic interviews. Users can flag a wrong claim.
+  - "Ask the interviewer about this report" chat, grounded in the transcript and the report.
+  - Tests: quote verification, total calculation, and prompt-injection fixtures from §10.5 (with a mock model).
+
+- [ ] **T9 Evaluation harness (golden set)**
+  - `evals/`: a runner that grades a set of transcripts N times, reports per-item agreement with hand grades, score spread, and quote-validity rate. Results go to `docs/NOTES.md`.
+  - Seed with 10 synthetic transcripts covering strong, weak, empty, Hinglish and injection cases. Ritik hand-grades them later, aiming for 30.
+  - `pnpm eval:reports` script. It is not part of CI because it needs live keys.
+
+- [ ] **T10 👤 STT/TTS bake-off kit**
+  - `tools/bakeoff/`: a recording page that captures 20 prompts per speaker (laptop and phone mic), and scripts that send each recording to Sarvam Saaras v4, Deepgram Nova-3 and ElevenLabs Scribe.
+  - Computes WER, tech-term recall (the ~300-term list from §10.4, stored in `evals/tech-terms.txt`) and number accuracy. Produces a TTS A/B listening page (Bulbul v4 Flash vs one alternative).
+  - Measures end-of-speech → first-audio latency from India.
+  - 👤 Ritik records about 20 people and adds the vendor keys. The thread writes the result table and recommends vendors in `docs/NOTES.md`. Ritik confirms the pick (closes D4).
+
+- [ ] **T11 👤 LiveKit voice agent worker**
+  - `agent/` package using `@livekit/agents` (Node): room join, Silero VAD with the turn detector, barge-in, backchannel handling ("hmm", "haan", "acha" must not stop the AI), short first sentence, streaming of LLM output to TTS at sentence boundaries, cached filler audio.
+  - Custom STT and TTS plugins for the T10 winners over WebSocket. If the Node plugin work goes past about 4 evenings, stop and report so Ritik can decide on a Python worker (plan §4.1).
+  - The interview logic comes from T7's engine. The worker stays thin.
+  - Writes transcripts per turn and per-turn timings (VAD end → STT final → LLM first token → TTS first byte) into a `voice_turn_metrics` table.
+  - Token endpoint in the app (`/api/voice/token`) checks ownership and the interview status.
+  - Infra script for the Mumbai agent VM. 👤 Ritik creates the LiveKit Cloud project and the VM.
+
+- [ ] **T12 Voice interview UI v2**
+  - Rewrite `app/interview/session/page.tsx` on the LiveKit client: mic check, a "use earphones" nudge, live captions, a speaking indicator, "repeat the question", a "type instead" fallback, a 3-minute warm-up option, and a network-quality warning.
+  - Reconnect resumes from the last turn index. The old Web Speech flow stays behind a `?legacy=1` flag.
+  - Hard session cap and idle end, enforced on the server.
+  - Exit check for M1: p50 voice-to-voice under 1.2 s from Jaipur (measured, in `docs/NOTES.md`), and 10 testers say it feels like a real call.
+
+### M2 · Coding round with voice
+
+- [ ] **T13 Editor events + code snapshots**
+  - Monaco change events → debounced diffs (every 3–5 s or on pause) sent over the LiveKit data channel, and to the API when voice is off.
+  - `code_snapshots` table. Paste events, large jumps and tab-blur counts recorded as integrity signals.
+  - Run and submit results published as agent events.
+  - The report shows a code timeline (snapshot scrubber) and integrity notes. It never accuses anyone automatically.
+
+- [ ] **T14 Voice coding interviewer behaviour**
+  - Coding round phases in the T7 engine: ask for an approach before code, stay quiet while the user types steadily, speak after about 90 s with no progress, on a failing submission or on "done", then probe complexity and edge cases at the end.
+  - The agent sees the latest diff and the run results. It never reveals the full solution, even if asked.
+  - 45-minute coding round wired end to end (desktop Chrome).
+
+- [ ] **T15 Problem authoring pipeline**
+  - `content/problems/<slug>/`: a statement in Markdown, constraints, examples, a reference solution, a brute-force solution, a test generator, skill tags and a difficulty.
+  - `pnpm problems:build` runs the generator, keeps only tests where the reference and brute-force outputs agree (through the executor), and upserts into `problems` with `original=true`.
+  - LLM drafting script (Batch API where available) that writes drafts into `content/drafts/` for review. Nothing goes live without Ritik's review flag in the front matter.
+  - Ship 10 reviewed problems as the first batch and record counts in `docs/NOTES.md`.
+
+- [ ] **T16 👤 Problem bank to 60–100 (content sprint)**
+  - Use T15 to cover the SDE-fresher core: arrays, strings, hashing, two pointers, sorting, stacks, BFS/DFS, binary search and basic DP.
+  - Map Codeforces and LeetCode ingestion to metadata, links and ratings only. Remove LeetCode statement ingestion from seeds. Keep `interactive-coding-challenges` with its Apache-2.0 NOTICE.
+  - Write the source mapping into `docs/NOTES.md`.
+  - 👤 Ritik reviews each problem, about 20–40 minutes each.
+
+### M3 · Skill map, concept drills, two role tracks
+
+- [ ] **T17 Skill taxonomy + evidence + mastery**
+  - Tables: `skills` (about 150 nodes with parents and prerequisites, seeded from `content/skills.yaml`), `evidence_events` (append-only) and `user_skill_state`.
+  - `lib/skills/mastery.ts`: an Elo/Bayesian update with confidence, weights by signal type (interview probe > MCQ > GitHub signal).
+  - Every module emits evidence through one `recordEvidence()` function: coding runs and submissions, and interview rubric items (from T8).
+  - Unit tests: solving a problem changes only its tagged skills, and mastery moves in the right direction.
+
+- [ ] **T18 Spaced review (FSRS)**
+  - `ts-fsrs` (check its license first). Review items for concept cards and failed problems. Failing an item brings its review date forward.
+  - `review_queue` queries, and a "Review" page.
+
+- [ ] **T19 Concept drills**
+  - `concept_questions` table (MCQ and short answer, with answers, explanations, skill tags, difficulty, source and license).
+  - Authoring pipeline like T15 (`content/concepts/*.yaml`, LLM drafts, review flag). Short answers graded by a cheap model against a rubric, with a "why" explanation. The grade emits evidence.
+  - Drill UI: a timed set, feedback after each answer, daily limits for the free tier.
+  - 👤 Content target is 300–500 reviewed questions across DSA, DBMS, OS, CN and OOP. The thread ships the pipeline and a first 50.
+
+- [ ] **T20 Tracks + deterministic plan engine**
+  - `tracks` and `track_items` tables, with SDE fresher and Frontend tracks of 6–8 weekly blocks each (`content/tracks/*.yaml`).
+  - `plans` and `plan_items` tables. `lib/plan/generate.ts`: gap = (required − mastery) × weight, prerequisites respected, the user's weekly hours filled with about 60% gap work, 25% review and 15% stretch, and a voice checkpoint every 1–2 weeks.
+  - Regenerated weekly and after each interview. The LLM writes only the "why this week" note.
+  - Tests: deterministic for a fixed state, prerequisites respected, exact hours filled.
+
+- [ ] **T21 Onboarding + daily loop + readiness**
+  - Onboarding: "What are you preparing for?" (records non-tech demand too), target track, weekly hours, interview date, 18+ confirmation.
+  - Home / Today page: today's items, review queue, streak, interview countdown.
+  - Readiness per round type with the evidence behind it ("Coding round: 62, ready for service companies…"). Never a "chance of getting hired".
+  - Exit check for M3: a new user picks a track and gets a week's plan, and results from drills, coding and interviews visibly change next week's plan.
+
+### M4 · Target-job mode, imports, payments, beta
+
+- [ ] **T22 JD mode (target job)**
+  - `target_jobs` table. Paste JD text (main path). For a URL: fetch once on the server, use Greenhouse, Lever or Ashby JSON when the link matches, and show "paste the text" for LinkedIn or any login wall.
+  - LLM maps requirements to skill IDs with an enum-constrained schema, validated in code and stored.
+  - Gap view → 2–6 week plan through the T20 engine, ending with a JD-specific interview round.
+  - Also the free "Resume vs JD gap check" tool page (an SEO entry point, §9.1).
+
+- [ ] **T23 Profile imports**
+  - `profiles_external` table with a consent flag.
+  - GitHub: OAuth with `read:user` (or a public username), languages, pinned repos, READMEs → project cards the interviewer uses.
+  - Codeforces: official API, 1 request per 2 s, cached.
+  - LeetCode: the user's own public stats through `leetcode-query`, refreshed at most daily, with a manual-entry fallback, never problem content.
+  - Imports set initial mastery priors as low-weight evidence.
+
+- [ ] **T24 Resume parser v2**
+  - Zod-structured extraction: education, projects (name, stack, role, metrics, links), experience, skills, achievements. Switch to `unpdf` if it handles the §10.1 file cases better than `pdf-parse`.
+  - Vision OCR fallback for scanned PDFs. Clear errors for password-protected, oversized or mislabelled files.
+  - Fixture tests for the §10.1 resume cases.
+
+- [ ] **T25 👤 Credits ledger + Polar payments**
+  - `credits_ledger` and `payments` tables. Voice is billed in minutes. Grants, debits and refunds are idempotent. An automatic refund when a session fails on our side. A one-minute warning before credit runs out, then a clean stop.
+  - `lib/billing/` interface (create checkout, handle webhook, grant credits) with a Polar implementation: products in INR (Prep Pass ₹299/mo, ₹799/season, voice packs ₹299/60 min and ₹599/150 min), signed webhook verification, replay safety.
+  - Pricing page and an account billing page.
+  - 👤 Ritik creates the Polar org and products in sandbox and provides the keys. The thread tests in sandbox only.
+
+- [ ] **T26 Free tier + anti-abuse + cost guards**
+  - Free tier limits from §9.2: daily drills and runs, one 15-minute voice screen, one JD plan.
+  - Phone OTP (Clerk phone verification) before the free voice screen, one screen per verified phone.
+  - Server-side per-user daily caps, an idle cutoff, and a daily spend alert (cost per session computed from `voice_turn_metrics` and token usage).
+  - Rate limits on the AI and executor routes.
+
+- [ ] **T27 DPDP basics (§8.3)**
+  - `consents` table. A standalone consent notice, with separate consents for voice recording, profile imports and report sharing.
+  - Raw audio off by default. Opt-in audio is deleted after 30 days by a cron job.
+  - Export-my-data (JSON + files zip) and delete-my-account: every row and R2 object, tested.
+  - Privacy page with the processor list, retention periods and a grievance contact. Breach runbook in `docs/BREACH-RUNBOOK.md`.
+  - Flag for Ritik: a lawyer should review before payments go live (not legal advice).
+
+- [ ] **T28 Landing, SEO pages and launch polish**
+  - Update the marketing pages for the "anyone preparing for a job" audience (no Novxarc references).
+  - Company process pages for TCS NQT, Infosys, Accenture, Wipro, Cognizant and Capgemini, in our own words, each with a free mock CTA.
+  - Referral flow: both people get 15 free minutes, with the T26 checks.
+  - Mobile pass: voice-only rounds on phones, and coding routed to desktop.
+  - Load tests (k6 for HTTP at 50 req/s, the executor at 100 submissions/min) with results in `docs/NOTES.md`.
+
+- [ ] **T29 👤 Paid beta launch checklist**
+  - Fresh-clone check: the README lets someone set up the app from scratch.
+  - Production env complete. Polar switched to live after Ritik's go-ahead.
+  - Run the §10 checklists that can't be automated and record pass or fail in `docs/NOTES.md`.
+  - The thread hands back the exact remaining human steps: legal review, the Polar live switch, community launch posts.
+  - Exit: a paid beta with 100–300 organic users.
+
+**——— MVP cut line: everything above is the paid beta. Everything below is after launch (§5.2 M5+). ———**
+
+### M5+ · After launch (order by sign-up and usage data)
+
+- [ ] **T30 Behavioural/HR round** with a STAR rubric and Hinglish-friendly evaluation, on the same engine and rubric system.
+- [ ] **T31 Aptitude module:** an original question bank, timed tests and evidence events.
+- [ ] **T32 More tech tracks:** backend, full-stack and data analyst. Content plus rubrics only, no new architecture.
+- [ ] **T33 First non-tech track**, chosen from the onboarding "preparing for" data: skill list, question bank, rubric and round plan.
+- [ ] **T34 Function-signature problems** (LeetCode style) with drivers for Python, C++, Java and JavaScript.
+- [ ] **T35 System design round** with an Excalidraw whiteboard (check the license) and a design rubric.
+- [ ] **T36 Gemini Live A/B test** against the cascaded pipeline on latency, cost and user rating.
+- [ ] **T37 Study groups and friend leaderboards** for retention (§7.7), plus a skill-learning mode for users who already have a job.
+- [ ] **T38 Optional B2B plan** for institutes: cohort dashboard and certified rounds, sold under this product's own entity.
