@@ -1,89 +1,69 @@
+import { z } from 'zod'
 import { requireUserId } from '@/app/src/lib/auth'
+import { getInterview } from '@/app/src/lib/db/interviews'
 import { supabaseAdmin } from '@/app/src/lib/supabase/admin'
+import { judge, type TestCase } from '@/lib/executor/judge'
+import { ExecutorUnavailableError, LANGUAGES, LIMITS, pistonRunner } from '@/lib/executor/piston'
 
 export const runtime = 'nodejs'
 
-const PISTON_URL = process.env.PISTON_URL || 'https://emkc.org/api/v2/piston'
+const bodySchema = z.object({
+  code: z.string().min(1, 'code is required').max(LIMITS.maxCodeBytes, 'code is too large'),
+  language: z.string().default('python'),
+  problemId: z.string().optional(),
+  interviewId: z.string().optional(),
+  stdin: z.string().max(LIMITS.maxStdinBytes, 'stdin is too large').default(''),
+})
 
-const PISTON_LANGUAGE_VERSIONS: Record<string, { language: string; version: string }> = {
-  python: { language: 'python', version: '3.10.0' },
-  javascript: { language: 'javascript', version: '18.15.0' },
-  typescript: { language: 'typescript', version: '5.0.3' },
-  java: { language: 'java', version: '15.0.2' },
-  cpp: { language: 'c++', version: '10.2.0' },
-  c: { language: 'c', version: '10.2.0' },
-  go: { language: 'go', version: '1.16.2' },
-  rust: { language: 'rust', version: '1.68.2' },
-  ruby: { language: 'ruby', version: '3.0.1' },
-}
-
-interface TestCase {
-  input: string
-  expected_output: string
-}
-
-interface PistonResponse {
-  run: {
-    stdout: string
-    stderr: string
-    code: number
-    signal: string | null
-    output: string
-  }
-  compile?: {
-    stdout: string
-    stderr: string
-    code: number
-  }
-}
+const isUuid = (s: string) => z.uuid().safeParse(s).success
 
 export async function POST(request: Request): Promise<Response> {
   try {
-    await requireUserId()
-    const body = await request.json()
+    const userId = await requireUserId()
 
-    const {
-      code,
-      language = 'python',
-      problemId,
-      interviewId,
-      stdin = '',
-    } = body as {
-      code: string
-      language?: string
-      problemId?: string
-      interviewId?: string
-      stdin?: string
+    const parsed = bodySchema.safeParse(await request.json().catch(() => null))
+    if (!parsed.success) {
+      return Response.json({ error: parsed.error.issues[0]?.message ?? 'Invalid body' }, { status: 400 })
     }
+    const { code, language, stdin } = parsed.data
+    // Problems from external banks have non-UUID ids and no stored tests.
+    const problemId = parsed.data.problemId && isUuid(parsed.data.problemId) ? parsed.data.problemId : undefined
+    const interviewId = parsed.data.interviewId
 
-    if (!code) {
-      return Response.json({ error: 'code is required' }, { status: 400 })
-    }
-
-    const langConfig = PISTON_LANGUAGE_VERSIONS[language]
-    if (!langConfig) {
+    if (!LANGUAGES[language]) {
       return Response.json({ error: `Unsupported language: ${language}` }, { status: 400 })
+    }
+
+    // Only record submissions against the caller's own, in-progress interview.
+    if (interviewId) {
+      const interview = isUuid(interviewId) ? await getInterview(interviewId) : null
+      if (!interview || interview.user_id !== userId) {
+        return Response.json({ error: 'Interview not found' }, { status: 404 })
+      }
+      if (interview.status !== 'in_progress') {
+        return Response.json({ error: 'Interview is not in progress' }, { status: 400 })
+      }
     }
 
     let testCases: TestCase[] = []
     if (problemId) {
-      const db = supabaseAdmin()
-      const { data } = await db
+      const { data, error } = await supabaseAdmin()
         .from('problems')
         .select('test_cases')
         .eq('id', problemId)
-        .single()
-      if (data?.test_cases) {
-        testCases = data.test_cases as TestCase[]
-      }
+        .maybeSingle()
+      if (error) throw new Error(`problem lookup failed: ${error.message}`)
+      if (!data) return Response.json({ error: 'Problem not found' }, { status: 404 })
+      testCases = (data.test_cases ?? []) as TestCase[]
     }
 
+    const run = pistonRunner(language, code)
+
     if (testCases.length > 0) {
-      const results = await runWithTestCases(code, langConfig, testCases)
+      const results = await judge(run, testCases)
 
       if (interviewId && problemId) {
-        const db = supabaseAdmin()
-        await db.from('code_submissions').insert({
+        await supabaseAdmin().from('code_submissions').insert({
           interview_id: interviewId,
           problem_id: problemId,
           language,
@@ -99,13 +79,12 @@ export async function POST(request: Request): Promise<Response> {
       return Response.json(results)
     }
 
-    const result = await executePiston(code, langConfig, stdin)
+    const result = await run(stdin)
 
     if (interviewId) {
-      const db = supabaseAdmin()
-      await db.from('code_submissions').insert({
+      await supabaseAdmin().from('code_submissions').insert({
         interview_id: interviewId,
-        problem_id: problemId || null,
+        problem_id: problemId ?? null,
         language,
         code,
         stdout: result.stdout,
@@ -119,91 +98,11 @@ export async function POST(request: Request): Promise<Response> {
     if (message.includes('Unauthorized')) {
       return Response.json({ error: message }, { status: 401 })
     }
-    console.error('[/api/problems/execute] Error:', message)
-    return Response.json({ error: message }, { status: 500 })
-  }
-}
-
-async function executePiston(
-  code: string,
-  langConfig: { language: string; version: string },
-  stdin: string,
-): Promise<{ stdout: string; stderr: string; exitCode: number }> {
-  const res = await fetch(`${PISTON_URL}/execute`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      language: langConfig.language,
-      version: langConfig.version,
-      files: [{ content: code }],
-      stdin,
-      run_timeout: 10000,
-    }),
-  })
-
-  if (!res.ok) {
-    const text = await res.text()
-    throw new Error(`Piston error (${res.status}): ${text}`)
-  }
-
-  const data = (await res.json()) as PistonResponse
-
-  if (data.compile && data.compile.code !== 0) {
-    return {
-      stdout: '',
-      stderr: data.compile.stderr || data.compile.stdout,
-      exitCode: data.compile.code,
+    if (err instanceof ExecutorUnavailableError) {
+      console.error('[/api/problems/execute] Executor unavailable:', message)
+      return Response.json({ error: 'Code runner is unavailable right now. Try again shortly.' }, { status: 503 })
     }
-  }
-
-  return {
-    stdout: data.run.stdout,
-    stderr: data.run.stderr,
-    exitCode: data.run.code,
-  }
-}
-
-async function runWithTestCases(
-  code: string,
-  langConfig: { language: string; version: string },
-  testCases: TestCase[],
-): Promise<{
-  stdout: string
-  stderr: string
-  allPassed: boolean
-  testsPassed: number
-  testsTotal: number
-  testResults: { input: string; expected: string; actual: string; passed: boolean }[]
-}> {
-  const testResults: { input: string; expected: string; actual: string; passed: boolean }[] = []
-  let combinedStdout = ''
-  let combinedStderr = ''
-
-  for (const tc of testCases) {
-    const result = await executePiston(code, langConfig, tc.input)
-    const actual = result.stdout.trim()
-    const expected = tc.expected_output.trim()
-    const passed = actual === expected
-
-    testResults.push({
-      input: tc.input,
-      expected,
-      actual,
-      passed,
-    })
-
-    combinedStdout += result.stdout
-    combinedStderr += result.stderr
-  }
-
-  const testsPassed = testResults.filter((r) => r.passed).length
-
-  return {
-    stdout: combinedStdout,
-    stderr: combinedStderr,
-    allPassed: testsPassed === testCases.length,
-    testsPassed,
-    testsTotal: testCases.length,
-    testResults,
+    console.error('[/api/problems/execute] Error:', message)
+    return Response.json({ error: 'Execution failed' }, { status: 500 })
   }
 }
