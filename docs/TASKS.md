@@ -1,6 +1,6 @@
 # Build tasks (one T3 thread per task, run in order)
 
-Source of truth: [BUILD-PLAN-v2.md](./BUILD-PLAN-v2.md) (called "the plan" below; § numbers refer to it). Each thread does exactly one task, commits on `main` in this checkout (no push), ticks its box here, and adds a short "Handoff" note under the task: what was built, how to run it, and what the next task must know.
+Source of truth: [BUILD-PLAN-v2.md](./BUILD-PLAN-v2.md) (called "the plan" below; § numbers refer to it). Each thread does exactly one task, commits on `main` in this checkout, pushes `main` to `origin` once the checks pass, ticks its box here, and adds a short "Handoff" note under the task: what was built, how to run it, and what the next task must know.
 
 Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings or a review. The thread builds everything it can without that input, then stops and lists the exact steps left for Ritik.
 
@@ -29,7 +29,7 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
 - No Docker.
 - `.env.local` has Clerk and the OpenAI and Anthropic keys. The Supabase and webhook values are empty. `PISTON_URL` points at the dead public API, so the run endpoint returns 503 until T4.
 - The Anthropic account has no credit (seen 10 Dec). Live LLM calls fail until it is topped up, or until `AI_MODEL_<TASK>` points at OpenAI.
-- Git remote: `origin` = `github.com:Ritik-Modi/AI-Interview-Assessment`. **Do not push.**
+- Git remote: `origin` = `github.com:Ritik-Modi/AI-Interview-Assessment`. **Push `main` after each task's commits** (Ritik changed this rule on 11 Dec; before that nothing was pushed). Never force-push.
 
 ## Rules for every task
 
@@ -127,6 +127,11 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
   - The thread sets the Vercel function region to `bom1` (`vercel.json`), documents the env vars, runs migrations on Neon, and adds `pnpm db:migrate` to the deploy flow.
   - Clerk webhook signing secret set, and the webhook verified end to end.
   - Done when a preview deploy signs a user in and the user row appears in Neon.
+  - **Progress (T3, part 1; not done yet)**
+    - **Built:** `vercel.json` (region `sin1`, build runs `pnpm db:migrate && pnpm build`), `docs/DEPLOY.md` (Neon, Vercel, env table, Clerk webhook, verify steps), `pnpm webhook:smoke <url>` (signed `user.created` + `user.deleted`), `migrationDatabaseUrl()` (prefers `DATABASE_URL_UNPOOLED`). The Clerk webhook now needs only `CLERK_WEBHOOK_SIGNING_SECRET` (`clerkWebhookSecret()`), not the full `serverEnv()`. Node `26.x` and pnpm are pinned in `package.json`.
+    - **Region change:** Neon has no Indian region, so the database goes in AWS Singapore and Vercel runs in `sin1`, not `bom1`. Reasons are in `docs/DEPLOY.md`.
+    - **Left for Ritik:** approve the Neon project (`interviewai`, Postgres 17, Singapore, plus a `preview` branch) and the Vercel project, set the env vars, add the Clerk webhook endpoints, then run the verify steps in `docs/DEPLOY.md`.
+    - **Gotcha:** iCloud offloaded repo and `.git` files on 11 Dec and every git and build command hung until they were downloaded again. Move the project out of iCloud Drive.
 
 - [ ] **T4 👤 Executor service on an isolated VM (D5)**
   - `executor/` folder: a small Node HTTP service (Fastify or plain `node:http`) with:
