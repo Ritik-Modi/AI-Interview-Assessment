@@ -31,6 +31,17 @@ export function databaseName(url: string): string {
   return decodeURIComponent(new URL(url).pathname.replace(/^\//, ''));
 }
 
+/**
+ * The URL migrations should use. Neon recommends a direct (unpooled)
+ * connection for schema changes, and the Neon–Vercel integration exposes it
+ * as DATABASE_URL_UNPOOLED. Falls back to DATABASE_URL (local, CI).
+ */
+export function migrationDatabaseUrl(
+  env: Record<string, string | undefined> = process.env,
+): string | undefined {
+  return env.DATABASE_URL_UNPOOLED || env.DATABASE_URL || undefined;
+}
+
 export function createDb(url: string, options: { max?: number } = {}): DbHandle {
   const parsed = new URL(url);
   const local = isLocalDatabaseUrl(url);

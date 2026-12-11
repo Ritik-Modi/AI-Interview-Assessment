@@ -4,8 +4,9 @@
 //   • Import `serverEnv` ONLY from server code (route handlers, server
 //     components, server actions). It reads secrets and will throw if a
 //     required value is missing.
-//   • `databaseUrl()` validates only DATABASE_URL, so the data layer works
-//     even when unrelated secrets (R2, webhook) are not set in dev.
+//   • `databaseUrl()` and `clerkWebhookSecret()` validate one variable each,
+//     so the data layer and the Clerk webhook work even when unrelated
+//     secrets (R2, OpenAI) are not set yet.
 //
 // Validation is lazy (on first access) so that importing a module that
 // pulls in env.ts doesn't crash the build when, say, a secret is only
@@ -50,6 +51,18 @@ export function databaseUrl(): string {
   const parsed = z.string().url().safeParse(process.env.DATABASE_URL);
   if (!parsed.success) {
     throw new Error('[env] DATABASE_URL is missing or invalid');
+  }
+  return parsed.data;
+}
+
+/**
+ * CLERK_WEBHOOK_SIGNING_SECRET only, so the webhook works in an environment
+ * where unrelated vendors (R2, OpenAI) are not configured yet.
+ */
+export function clerkWebhookSecret(): string {
+  const parsed = z.string().min(1).safeParse(process.env.CLERK_WEBHOOK_SIGNING_SECRET);
+  if (!parsed.success) {
+    throw new Error('[env] CLERK_WEBHOOK_SIGNING_SECRET is missing');
   }
   return parsed.data;
 }

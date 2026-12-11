@@ -4,7 +4,7 @@
 // Handles user.created, user.updated, user.deleted. The request is verified
 // with svix using CLERK_WEBHOOK_SIGNING_SECRET before we trust the payload.
 //
-// Setup (see docs/01-data-layer.md):
+// Setup (see docs/DEPLOY.md):
 //   Clerk Dashboard -> Webhooks -> add endpoint
 //     URL:     https://<your-domain>/api/webhooks/clerk
 //     Events:  user.created, user.updated, user.deleted
@@ -15,7 +15,7 @@
 // =====================================================================
 
 import { Webhook } from 'svix';
-import { serverEnv } from '@/app/src/lib/env';
+import { clerkWebhookSecret } from '@/app/src/lib/env';
 import { deleteUser, upsertUser } from '@/lib/db/repo/users';
 
 export const runtime = 'nodejs';
@@ -45,7 +45,12 @@ function fullName(data: ClerkUserData): string | null {
 }
 
 export async function POST(req: Request): Promise<Response> {
-  const env = serverEnv();
+  let secret: string;
+  try {
+    secret = clerkWebhookSecret();
+  } catch {
+    return new Response('Webhook not configured', { status: 500 });
+  }
 
   // 1) svix signature headers
   const svixId = req.headers.get('svix-id');
@@ -59,7 +64,7 @@ export async function POST(req: Request): Promise<Response> {
   const body = await req.text();
   let evt: ClerkEvent;
   try {
-    const wh = new Webhook(env.CLERK_WEBHOOK_SIGNING_SECRET);
+    const wh = new Webhook(secret);
     evt = wh.verify(body, {
       'svix-id': svixId,
       'svix-timestamp': svixTimestamp,
