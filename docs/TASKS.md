@@ -130,7 +130,8 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
   - **Progress (T3, part 1; not done yet)**
     - **Built:** `vercel.json` (region `sin1`, build runs `pnpm db:migrate && pnpm build`), `docs/DEPLOY.md` (Neon, Vercel, env table, Clerk webhook, verify steps), `pnpm webhook:smoke <url>` (signed `user.created` + `user.deleted`), `migrationDatabaseUrl()` (prefers `DATABASE_URL_UNPOOLED`). The Clerk webhook now needs only `CLERK_WEBHOOK_SIGNING_SECRET` (`clerkWebhookSecret()`), not the full `serverEnv()`. Node `26.x` and pnpm are pinned in `package.json`.
     - **Region change:** Neon has no Indian region, so the database goes in AWS Singapore and Vercel runs in `sin1`, not `bom1`. Reasons are in `docs/DEPLOY.md`.
-    - **Left for Ritik:** approve the Neon project (`interviewai`, Postgres 17, Singapore, plus a `preview` branch) and the Vercel project, set the env vars, add the Clerk webhook endpoints, then run the verify steps in `docs/DEPLOY.md`.
+    - **Done 12 Dec:** Neon `interviewai` (Singapore, PG 17) with `main` + `preview` branches, both migrated. Vercel project `interviewai`, linked to GitHub (push to `main` = Production deploy), env vars set for Production and Preview, Preview protected with an automation bypass secret. Production: https://interviewai-liart-pi.vercel.app. Both builds ran `db:migrate` on their own branch.
+    - **Left for Ritik:** add the two Clerk webhook endpoints and give their signing secrets; then the thread sets `CLERK_WEBHOOK_SIGNING_SECRET`, redeploys, runs `pnpm webhook:smoke`, and a real sign-up on the preview must create a row in Neon `preview`. R2 keys are still missing (resume upload and semantic problem selection fail until set).
     - **Gotcha:** iCloud offloaded repo and `.git` files on 11 Dec and every git and build command hung until they were downloaded again. Move the project out of iCloud Drive.
 
 - [ ] **T4 👤 Executor service on an isolated VM (D5)**
