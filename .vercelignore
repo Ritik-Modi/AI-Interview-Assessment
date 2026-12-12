@@ -1,0 +1,9 @@
+# Keeps CLI uploads (`vercel deploy`) small. Paths are anchored to the repo root.
+/node_modules.nosync
+/.next
+/data
+/coverage
+/InterviewAI Design System
+/lib/services/skill-memory.PROTOTYPE.html
+/.env*
+!/.env.example

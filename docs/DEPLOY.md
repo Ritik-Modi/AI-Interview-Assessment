@@ -19,6 +19,19 @@ request instead. LLM calls go to US providers from either region. Revisit this i
 
 Data residency: user data is stored in Singapore. Note this in the privacy notice (T27).
 
+## What exists (created 12 Dec 2026)
+
+| Thing | Value |
+|---|---|
+| Neon project | `interviewai` (`purple-lab-61873796`), Postgres 17, AWS Singapore |
+| Neon branches | `main` (Production), `preview` (child of `main`, Preview deploys) |
+| Vercel project | `interviewai` in `ritik-modis-projects`, linked to the GitHub repo. A push to `main` deploys Production. |
+| Env vars on Vercel | Clerk keys and URLs, OpenAI, Anthropic, `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, for Production and Preview. R2 is not set yet (no keys). |
+| Deployment Protection | On for Preview, with one "Protection Bypass for Automation" secret. |
+
+A preview deploy from the laptop: `vercel deploy --yes --target preview` (`.vercelignore` keeps the
+upload small). It migrates the Neon `preview` branch before building.
+
 ## Neon (one-time)
 
 1. Create the project:
@@ -103,6 +116,11 @@ Clerk → **Webhooks** → **Add endpoint**, once per environment:
 
 The route needs only `CLERK_WEBHOOK_SIGNING_SECRET` and `DATABASE_URL`. If the webhook is late or
 down, `ensureUser()` creates the user row on the first signed-in request.
+
+**Tailscale DNS:** with Tailscale's MagicDNS on (nameserver `100.100.100.100`), new
+`*.neon.tech` hosts don't resolve on the laptop (`ENOTFOUND`), while public DNS resolves them. Run
+laptop scripts against Neon with Tailscale DNS off, or with a Node preload that resolves
+`*.neon.tech` through `1.1.1.1`. Vercel builds are not affected.
 
 ## Verify a deploy
 
