@@ -3,8 +3,10 @@ import { requireUserId } from '@/app/src/lib/auth';
 import { getInterview, insertCodeSubmission } from '@/lib/db/repo/interviews';
 import { isUuid } from '@/lib/db/repo/ids';
 import { getProblemTestCases } from '@/lib/db/repo/problems';
-import { judge, type TestCase } from '@/lib/executor/judge';
-import { ExecutorUnavailableError, LANGUAGES, LIMITS, pistonRunner } from '@/lib/executor/piston';
+import type { TestCase } from '@/lib/executor/judge';
+import { ExecutorUnavailableError } from '@/lib/executor/errors';
+import { LIMITS } from '@/lib/executor/piston';
+import { isSupportedLanguage, judgeFor, runnerFor } from '@/lib/executor/select';
 
 export const runtime = 'nodejs';
 
@@ -33,7 +35,7 @@ export async function POST(request: Request): Promise<Response> {
       parsed.data.problemId && isUuid(parsed.data.problemId) ? parsed.data.problemId : undefined;
     const interviewId = parsed.data.interviewId;
 
-    if (!LANGUAGES[language]) {
+    if (!isSupportedLanguage(language)) {
       return Response.json({ error: `Unsupported language: ${language}` }, { status: 400 });
     }
 
@@ -55,10 +57,8 @@ export async function POST(request: Request): Promise<Response> {
       testCases = stored;
     }
 
-    const run = pistonRunner(language, code);
-
     if (testCases.length > 0) {
-      const results = await judge(run, testCases);
+      const results = await judgeFor(language, code, testCases);
 
       if (interviewId && problemId) {
         await insertCodeSubmission(userId, {
@@ -77,7 +77,7 @@ export async function POST(request: Request): Promise<Response> {
       return Response.json(results);
     }
 
-    const result = await run(stdin);
+    const result = await runnerFor(language, code)(stdin);
 
     if (interviewId) {
       await insertCodeSubmission(userId, {

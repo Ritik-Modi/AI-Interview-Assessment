@@ -1,0 +1,24 @@
+[Unit]
+Description=InterviewAI code executor
+After=network.target redis-server.service docker.service
+Wants=redis-server.service
+
+[Service]
+User=executor
+Group=executor
+WorkingDirectory=/opt/executor
+EnvironmentFile=/etc/executor.env
+ExecStart=/usr/bin/node /opt/executor/server.mjs
+Restart=always
+RestartSec=2
+# The service only talks to loopback. Nothing here needs more.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

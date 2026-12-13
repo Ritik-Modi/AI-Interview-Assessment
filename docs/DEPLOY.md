@@ -77,7 +77,8 @@ upload small). It migrates the Neon `preview` branch before building.
 | `ANTHROPIC_API_KEY` | key | key | Default text-LLM provider. The account needs credit. |
 | `AI_MODEL_<TASK>` | optional | optional | Per-task model override, see `.env.example`. |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME` | R2 | R2 | Resume storage. Set all four: `serverEnv()` requires them, so resume upload **and** semantic problem selection (it reads `OPENAI_API_KEY` through `serverEnv()`) fail without them. The Clerk webhook and sign-in don't need them. |
-| `PISTON_URL` | leave unset | leave unset | The run endpoint returns 503 until the executor exists (T4). |
+| `EXECUTOR_URL`, `EXECUTOR_SECRET` | `https://<executor domain>`, the secret | same | The executor VM (`infra/executor/README.md`). When both are set the run endpoint uses it; otherwise it falls back to `PISTON_URL`. Until the VM exists leave all three unset: the run endpoint returns 503. |
+| `PISTON_URL` | leave unset | leave unset | Piston-direct path for local dev only. Never point production at a Piston that isn't behind the executor. |
 | `SEED_ALLOW_REMOTE` | never | never | Laptop-only switch for `db:seed`. |
 
 Never set `TEST_DATABASE_URL` on Vercel. With the CLI:

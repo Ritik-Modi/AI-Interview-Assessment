@@ -7,8 +7,8 @@
 // Tests run with bounded concurrency instead of one after another. A
 // compile error stops the run after the first test, since every other
 // test would fail the same way.
-// TODO(M0, executor VM): run all tests in ONE execution with a per-language
-// harness once the self-hosted executor API exists (BUILD-PLAN-v2 §4.3).
+// `judgeBatch` is the other path: the remote executor (remote.ts) runs every
+// test in one request and judge only compares the results.
 // =====================================================================
 
 export type TestCase = { input: string; expected_output: string };
@@ -24,6 +24,9 @@ export type RunResult = {
 };
 
 export type RunFn = (stdin: string) => Promise<RunResult>;
+
+/** Runs one program against many inputs in a single request. Same order out as in. */
+export type RunAllFn = (stdins: string[]) => Promise<RunResult[]>;
 
 export type TestResult = {
   input: string;
@@ -64,6 +67,18 @@ function classify(run: RunResult, expected: string): TestResult['status'] {
   return normalizeOutput(run.stdout) === normalizeOutput(expected) ? 'passed' : 'wrong_answer';
 }
 
+function toResult(tc: TestCase, r: RunResult): TestResult {
+  const status = classify(r, tc.expected_output);
+  return {
+    input: tc.input,
+    expected: normalizeOutput(tc.expected_output),
+    actual: normalizeOutput(r.stdout),
+    passed: status === 'passed',
+    stderr: r.stderr,
+    status,
+  };
+}
+
 export async function judge(
   run: RunFn,
   testCases: TestCase[],
@@ -72,18 +87,6 @@ export async function judge(
   const concurrency = Math.max(1, opts.concurrency ?? 4);
   const results: (TestResult | undefined)[] = new Array(testCases.length);
   const runs: (RunResult | undefined)[] = new Array(testCases.length);
-
-  const toResult = (tc: TestCase, r: RunResult): TestResult => {
-    const status = classify(r, tc.expected_output);
-    return {
-      input: tc.input,
-      expected: normalizeOutput(tc.expected_output),
-      actual: normalizeOutput(r.stdout),
-      passed: status === 'passed',
-      stderr: r.stderr,
-      status,
-    };
-  };
 
   // Run the first test alone: if it is a compile error, skip the rest.
   if (testCases.length > 0) {
@@ -135,4 +138,18 @@ function summarize(
     compileError,
     testResults,
   };
+}
+
+/** Judge a batch run: `runs[i]` is the result for `testCases[i]`. */
+export async function judgeBatch(runAll: RunAllFn, testCases: TestCase[]): Promise<JudgeResult> {
+  if (testCases.length === 0) return summarize([], [], false);
+  const runs = await runAll(testCases.map((t) => t.input));
+  if (runs.length !== testCases.length) {
+    throw new Error(`Executor returned ${runs.length} results for ${testCases.length} tests`);
+  }
+  return summarize(
+    testCases.map((tc, i) => toResult(tc, runs[i])),
+    runs,
+    runs[0].compileError,
+  );
 }

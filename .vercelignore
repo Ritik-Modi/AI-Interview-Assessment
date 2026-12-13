@@ -7,3 +7,5 @@
 /lib/services/skill-memory.PROTOTYPE.html
 /.env*
 !/.env.example
+/executor
+/infra

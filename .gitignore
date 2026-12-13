@@ -51,3 +51,6 @@ _temp_*
 /data/
 # iCloud-excluded deps folder (Desktop is synced)
 /node_modules.nosync
+
+# Executor build output
+/executor/dist

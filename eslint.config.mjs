@@ -17,6 +17,9 @@ const eslintConfig = defineConfig([
     "node_modules.nosync/**",
     "data/**",
     "coverage/**",
+    // Executor build output, and harness scripts that run inside Piston (CommonJS, not app code).
+    "executor/dist/**",
+    "executor/harness/**",
     "InterviewAI Design System/**",
   ]),
 ]);
