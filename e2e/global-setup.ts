@@ -37,9 +37,11 @@ async function prepareDatabase(url: string): Promise<void> {
       description: 'Read two integers a and b on one line and print a + b.',
       difficulty: 'easy',
       tags: ['math'],
+      // Two visible tests (Run) and one hidden test (Submit only).
       test_cases: [
-        { input: '1 2', expected_output: '3' },
-        { input: '10 -4', expected_output: '6' },
+        { input: '1 2', expected_output: '3', hidden: false },
+        { input: '10 -4', expected_output: '6', hidden: false },
+        { input: '-7 7', expected_output: '0', hidden: true },
       ],
       source: 'custom',
       original: true,

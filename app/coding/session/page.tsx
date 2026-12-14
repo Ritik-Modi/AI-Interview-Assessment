@@ -7,6 +7,8 @@ import { Card } from '@/app/src/components/ds/core/Card';
 import { Button } from '@/app/src/components/ds/core/Button';
 import { IconButton } from '@/app/src/components/ds/core/IconButton';
 import { VoiceChip } from '@/app/src/components/ds/feedback/VoiceChip';
+import type { Evaluation, PublicTestResult } from '@/lib/coding/tests';
+import type { TestResult } from '@/lib/executor/judge';
 
 const CodeEditor = dynamic(() => import('@/app/src/components/CodeEditor'), { ssr: false });
 
@@ -124,6 +126,108 @@ function DifficultyBadge({ difficulty }: { difficulty: string }) {
   );
 }
 
+/* ─── Test result row (visible tests show data; hidden show pass/fail only) ─── */
+function TestResultRow({ index, result }: { index: number; result: PublicTestResult }) {
+  const passed = result.passed;
+  return (
+    <div
+      style={{
+        marginBottom: 8,
+        padding: '6px 8px',
+        borderRadius: 'var(--radius)',
+        background: passed ? 'rgba(52,211,153,0.08)' : 'rgba(248,113,113,0.08)',
+        fontFamily: 'var(--font-mono)',
+        fontSize: 12,
+      }}
+    >
+      <div
+        style={{
+          color: passed ? '#34d399' : '#f87171',
+          fontSize: 11,
+          fontWeight: 'var(--fw-semibold)',
+          marginBottom: 2,
+        }}
+      >
+        {passed ? '✓' : '✗'} {result.hidden ? 'Hidden test' : 'Test'} {index + 1}
+        {!passed && ` · ${result.status.replace('_', ' ')}`}
+      </div>
+      {!result.hidden && (
+        <>
+          <div style={{ color: 'var(--muted-foreground)' }}>Input: {result.input}</div>
+          <div style={{ color: 'var(--muted-foreground)' }}>Expected: {result.expected}</div>
+          <div style={{ color: passed ? 'var(--muted-foreground)' : '#f87171' }}>
+            Got: {result.actual || '(no output)'}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ─── Evaluation (score from the tests; notes from the AI) ─── */
+function EvaluationCard({ evaluation }: { evaluation: Evaluation }) {
+  const { score, judge, notes } = evaluation;
+  return (
+    <Card padding={14} style={{ marginTop: 16 }}>
+      <div
+        style={{
+          fontSize: 12,
+          fontWeight: 'var(--fw-semibold)',
+          color: 'var(--foreground)',
+          marginBottom: 10,
+        }}
+      >
+        {score === null ? 'Evaluation' : `Evaluation — Score: ${score}/100`}
+      </div>
+      {judge && (
+        <div style={{ marginBottom: 10 }}>
+          <div
+            style={{
+              fontSize: 12,
+              color: judge.allPassed ? '#34d399' : '#f87171',
+              marginBottom: 6,
+            }}
+          >
+            {judge.compileError
+              ? 'Compile error'
+              : `All tests: ${judge.testsPassed}/${judge.testsTotal} passed (${judge.hiddenTotal} hidden)`}
+          </div>
+          {judge.testResults.map((tr, i) => (
+            <TestResultRow key={i} index={i} result={tr} />
+          ))}
+        </div>
+      )}
+      {notes ? (
+        <div style={{ fontSize: 13, color: 'var(--muted-foreground)', lineHeight: 1.6 }}>
+          <div>
+            <strong>Time:</strong> {notes.timeComplexity} · <strong>Space:</strong>{' '}
+            {notes.spaceComplexity}
+          </div>
+          <div>
+            <strong>Code Quality:</strong> {notes.codeQuality}
+          </div>
+          {notes.suggestions.length > 0 && (
+            <div style={{ marginTop: 8 }}>
+              <strong>Suggestions:</strong>
+              <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                {notes.suggestions.map((s, i) => (
+                  <li key={i} style={{ marginBottom: 2 }}>
+                    {s}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>
+          AI review notes are unavailable right now.
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export default function CodingSessionPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -156,7 +260,7 @@ export default function CodingSessionPage() {
     stdout: string;
     stderr: string;
     exitCode?: number;
-    testResults?: { input: string; expected: string; actual: string; passed: boolean }[];
+    testResults?: TestResult[];
     testsPassed?: number;
     testsTotal?: number;
     allPassed?: boolean;
@@ -164,14 +268,8 @@ export default function CodingSessionPage() {
   const [running, setRunning] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
   const [hintLoading, setHintLoading] = useState(false);
-  const [evaluation, setEvaluation] = useState<{
-    score: number;
-    correctness: string;
-    timeComplexity: string;
-    spaceComplexity: string;
-    codeQuality: string;
-    suggestions: string[];
-  } | null>(null);
+  const [evaluation, setEvaluation] = useState<Evaluation | null>(null);
+  const [evalError, setEvalError] = useState<string | null>(null);
   const [evalLoading, setEvalLoading] = useState(false);
 
   const currentProblem = problems[currentIndex] ?? null;
@@ -184,15 +282,10 @@ export default function CodingSessionPage() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ difficulty, count: 2, useResume }),
         });
-        if (!res.ok) {
-          const fallbackRes = await fetch(`/api/problems?difficulty=${difficulty}&count=2`);
-          if (!fallbackRes.ok) throw new Error('Failed to load problems');
-          const fallbackData = await fallbackRes.json();
-          setProblems(fallbackData.problems);
-        } else {
-          const data = await res.json();
-          setProblems(data.problems);
-        }
+        // Only problems from our bank: the server grades by problemId.
+        if (!res.ok) throw new Error('Failed to load problems');
+        const data = await res.json();
+        setProblems(data.problems);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load problems');
       } finally {
@@ -209,6 +302,7 @@ export default function CodingSessionPage() {
     setCode('');
     setHint(null);
     setEvaluation(null);
+    setEvalError(null);
     setRunOutput(null);
   }
 
@@ -220,7 +314,7 @@ export default function CodingSessionPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          problem: currentProblem,
+          problemId: currentProblem.id,
           userCode: code,
           hintLevel: hint ? 'medium' : 'gentle',
         }),
@@ -268,26 +362,31 @@ export default function CodingSessionPage() {
   const submitCode = useCallback(async () => {
     if (!currentProblem || evalLoading) return;
     setEvalLoading(true);
+    setEvalError(null);
     try {
       const res = await fetch('/api/problems/evaluate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          problem: currentProblem,
-          userCode: code,
+          problemId: currentProblem.id,
+          code,
           language,
+          interviewId,
         }),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        const data = await res.json();
         setEvaluation(data.evaluation);
+      } else {
+        setEvaluation(null);
+        setEvalError(data.error || 'Evaluation failed');
       }
     } catch {
-      // silent failure
+      setEvalError('Network error — could not reach the server');
     } finally {
       setEvalLoading(false);
     }
-  }, [currentProblem, code, language, evalLoading]);
+  }, [currentProblem, code, language, interviewId, evalLoading]);
 
   if (loading) {
     return (
@@ -593,44 +692,12 @@ export default function CodingSessionPage() {
           </Card>
 
           {/* Evaluation Results */}
-          {evaluation && (
+          {evalError && (
             <Card padding={14} style={{ marginTop: 16 }}>
-              <div
-                style={{
-                  fontSize: 12,
-                  fontWeight: 'var(--fw-semibold)',
-                  color: 'var(--foreground)',
-                  marginBottom: 10,
-                }}
-              >
-                Evaluation — Score: {evaluation.score}/100
-              </div>
-              <div style={{ fontSize: 13, color: 'var(--muted-foreground)', lineHeight: 1.6 }}>
-                <div>
-                  <strong>Correctness:</strong> {evaluation.correctness}
-                </div>
-                <div>
-                  <strong>Time:</strong> {evaluation.timeComplexity} · <strong>Space:</strong>{' '}
-                  {evaluation.spaceComplexity}
-                </div>
-                <div>
-                  <strong>Code Quality:</strong> {evaluation.codeQuality}
-                </div>
-                {evaluation.suggestions.length > 0 && (
-                  <div style={{ marginTop: 8 }}>
-                    <strong>Suggestions:</strong>
-                    <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
-                      {evaluation.suggestions.map((s, i) => (
-                        <li key={i} style={{ marginBottom: 2 }}>
-                          {s}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
+              <div style={{ fontSize: 13, color: '#f87171' }}>{evalError}</div>
             </Card>
           )}
+          {evaluation && <EvaluationCard evaluation={evaluation} />}
         </div>
 
         {/* Right: Code Editor */}
@@ -664,17 +731,7 @@ export default function CodingSessionPage() {
                   outline: 'none',
                 }}
               >
-                {[
-                  'python',
-                  'javascript',
-                  'typescript',
-                  'java',
-                  'cpp',
-                  'c',
-                  'go',
-                  'rust',
-                  'ruby',
-                ].map((lang) => (
+                {['python', 'javascript', 'java', 'cpp'].map((lang) => (
                   <option key={lang} value={lang}>
                     {lang}
                   </option>
@@ -714,33 +771,7 @@ export default function CodingSessionPage() {
                     Tests: {runOutput.testsPassed}/{runOutput.testsTotal} passed
                   </div>
                   {runOutput.testResults.map((tr, i) => (
-                    <div
-                      key={i}
-                      style={{
-                        marginBottom: 8,
-                        padding: '6px 8px',
-                        borderRadius: 'var(--radius)',
-                        background: tr.passed ? 'rgba(52,211,153,0.08)' : 'rgba(248,113,113,0.08)',
-                      }}
-                    >
-                      <div
-                        style={{
-                          color: tr.passed ? '#34d399' : '#f87171',
-                          fontSize: 11,
-                          fontWeight: 'var(--fw-semibold)',
-                          marginBottom: 2,
-                        }}
-                      >
-                        {tr.passed ? '✓' : '✗'} Test {i + 1}
-                      </div>
-                      <div style={{ color: 'var(--muted-foreground)' }}>Input: {tr.input}</div>
-                      <div style={{ color: 'var(--muted-foreground)' }}>
-                        Expected: {tr.expected}
-                      </div>
-                      <div style={{ color: tr.passed ? 'var(--muted-foreground)' : '#f87171' }}>
-                        Got: {tr.actual || '(no output)'}
-                      </div>
-                    </div>
+                    <TestResultRow key={i} index={i} result={{ hidden: false, ...tr }} />
                   ))}
                 </div>
               ) : (

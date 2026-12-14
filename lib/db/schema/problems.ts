@@ -23,7 +23,12 @@ import { users } from './users';
 /** Embedding size: text-embedding-3-small truncated to 512 dimensions. */
 export const EMBEDDING_DIMENSIONS = 512;
 
-export type ProblemTestCase = { input: string; expected_output: string };
+/**
+ * One stdin/stdout test. `hidden: false` = visible (shown as an example and
+ * run by "Run"); anything else is hidden and never sent to the client.
+ * See lib/coding/tests.ts.
+ */
+export type ProblemTestCase = { input: string; expected_output: string; hidden?: boolean };
 
 export const problems = pgTable(
   'problems',

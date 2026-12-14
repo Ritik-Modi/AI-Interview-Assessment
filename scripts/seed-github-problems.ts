@@ -19,6 +19,7 @@ import {
   parseAwesomeInterviewQuestions,
   type ParsedProblem,
 } from './parse-github-problems';
+import { withVisibility } from '../lib/coding/tests';
 import type { NewProblem } from '../lib/db/schema';
 import {
   describeDatabase,
@@ -97,7 +98,8 @@ async function main() {
     difficulty: p.difficulty,
     tags: p.tags,
     roles: p.roles,
-    test_cases: p.test_cases,
+    // First test is the example; the rest are hidden.
+    test_cases: withVisibility(p.test_cases),
     source: 'github',
     source_id: p.external_id,
     source_url: p.url,

@@ -3,6 +3,7 @@ import OpenAI from 'openai';
 import { serverEnv } from '@/app/src/lib/env';
 import { matchProblems } from '@/lib/db/repo/problems';
 import { EMBEDDING_DIMENSIONS } from '@/lib/db/schema';
+import { examplesFor } from '@/lib/coding/tests';
 import type { ProblemDifficulty, CodingProblem } from '@/lib/types/problem';
 
 const EMBEDDING_MODEL = 'text-embedding-3-small';
@@ -80,5 +81,6 @@ export async function searchProblemsBySimilarity(
     tags: row.tags ?? [],
     description: row.description,
     url: '',
+    examples: examplesFor(row.test_cases),
   }));
 }

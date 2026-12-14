@@ -22,6 +22,13 @@
       "when": 1796892683730,
       "tag": "0002_users_updated_at_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797234169858,
+      "tag": "0003_test_case_visibility",
+      "breakpoints": true
     }
   ]
 }

@@ -24,7 +24,7 @@ import {
 import {
   countProblems,
   getProblem,
-  getProblemTestCases,
+  getProblemForGrading,
   getSeenProblemIds,
   latestProblemCreatedAt,
   listProblems,
@@ -190,11 +190,19 @@ describe('problems', () => {
       original: false,
       embedding: axis([1]),
     });
-    expect(await getProblemTestCases(p.id)).toEqual([{ input: '1\n', expected_output: '1' }]);
+    expect(await getProblemForGrading(p.id)).toEqual({
+      id: p.id,
+      title: p.title,
+      description: p.description,
+      difficulty: 'easy',
+      tags: ['arrays'],
+      test_cases: [{ input: '1\n', expected_output: '1' }],
+    });
     const summary = await getProblem(p.id);
     expect(summary).toMatchObject({ license: 'Apache-2.0', source_id: 'icc/arrays/one' });
     expect(summary).not.toHaveProperty('embedding');
-    expect(await getProblemTestCases('00000000-0000-4000-8000-000000000000')).toBeNull();
+    expect(await getProblemForGrading('00000000-0000-4000-8000-000000000000')).toBeNull();
+    expect(await getProblemForGrading('cf-123A')).toBeNull();
   });
 
   it('matches by cosine similarity with filters and exclusions', async () => {

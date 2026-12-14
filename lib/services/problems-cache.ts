@@ -13,6 +13,7 @@ import {
   listProblems,
   type ProblemSummary,
 } from '@/lib/db/repo/problems';
+import { examplesFor } from '@/lib/coding/tests';
 import type { CodingProblem, ProblemDifficulty } from '@/lib/types/problem';
 
 interface ProblemsQueryOptions {
@@ -36,6 +37,7 @@ export async function getCachedCount(source: string): Promise<number> {
   return countProblems(source);
 }
 
+/** The client-safe view of a stored problem: visible tests become examples; hidden tests and the solution stay on the server. */
 export function toCodingProblem(row: ProblemSummary): CodingProblem {
   return {
     id: row.id,
@@ -45,6 +47,7 @@ export function toCodingProblem(row: ProblemSummary): CodingProblem {
     tags: row.tags,
     description: row.description,
     url: row.source_url ?? '',
+    examples: examplesFor(row.test_cases),
   };
 }
 

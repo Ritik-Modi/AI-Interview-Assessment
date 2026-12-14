@@ -15,13 +15,7 @@ import {
   type SQL,
 } from 'drizzle-orm';
 import { getDb } from '../client';
-import {
-  problems,
-  userProblemHistory,
-  type Problem,
-  type ProblemDifficulty,
-  type ProblemTestCase,
-} from '../schema';
+import { problems, userProblemHistory, type Problem, type ProblemDifficulty } from '../schema';
 import { isUuid } from './ids';
 
 export type ProblemSummary = Omit<Problem, 'embedding'>;
@@ -72,15 +66,31 @@ export async function getProblem(id: string): Promise<ProblemSummary | null> {
   return row ?? null;
 }
 
-/** The problem's stored test cases, or null if the problem doesn't exist. */
-export async function getProblemTestCases(id: string): Promise<ProblemTestCase[] | null> {
+export type ProblemForGrading = Pick<
+  Problem,
+  'id' | 'title' | 'description' | 'difficulty' | 'tags' | 'test_cases'
+>;
+
+/**
+ * What the coding routes (execute, evaluate, hint, followup) need, loaded
+ * from the bank so the client can't change the problem it is graded on.
+ * Includes hidden tests: callers must not return test_cases as they are.
+ */
+export async function getProblemForGrading(id: string): Promise<ProblemForGrading | null> {
   if (!isUuid(id)) return null;
   const [row] = await getDb()
-    .select({ test_cases: problems.test_cases })
+    .select({
+      id: problems.id,
+      title: problems.title,
+      description: problems.description,
+      difficulty: problems.difficulty,
+      tags: problems.tags,
+      test_cases: problems.test_cases,
+    })
     .from(problems)
     .where(eq(problems.id, id))
     .limit(1);
-  return row ? row.test_cases : null;
+  return row ?? null;
 }
 
 /** Problems matching the filter, newest first. */

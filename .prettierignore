@@ -20,10 +20,7 @@ drizzle/meta
 # When you format one (pnpm exec prettier --write <file>), delete its line here.
 /AGENTS.md
 /app/api/problems/codeforces/route.ts
-/app/api/problems/evaluate/route.ts
-/app/api/problems/followup/route.ts
 /app/api/problems/github/route.ts
-/app/api/problems/hint/route.ts
 /app/api/problems/leetcode/route.ts
 /app/api/problems/route.ts
 /app/api/resumes/upload/route.ts

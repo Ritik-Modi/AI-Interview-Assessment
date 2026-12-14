@@ -6,6 +6,7 @@
 // =====================================================================
 
 import { and, eq, like } from 'drizzle-orm';
+import { withVisibility } from '../lib/coding/tests';
 import { isLocalDatabaseUrl } from '../lib/db/connection';
 import { problems, users, type NewProblem } from '../lib/db/schema';
 import { describeDatabase, openScriptDb, requireDatabaseUrl } from './lib/db';
@@ -68,7 +69,14 @@ const SEED_PROBLEMS: NewProblem[] = (
       source_id: `${SEED_PREFIX}balanced-brackets`,
     },
   ] satisfies NewProblem[]
-).map((p) => ({ ...p, source: 'custom', original: true, license: null }));
+).map((p) => ({
+  ...p,
+  // First two tests are examples; the rest are hidden and run on Submit only.
+  test_cases: withVisibility(p.test_cases ?? [], 2),
+  source: 'custom',
+  original: true,
+  license: null,
+}));
 
 async function main() {
   const url = requireDatabaseUrl();

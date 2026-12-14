@@ -1,32 +1,52 @@
+// POST /api/problems/followup — the problem comes from the bank by
+// problemId; any problem text in the body is ignored.
+
+import { z } from 'zod';
 import { requireUserId } from '@/app/src/lib/auth';
+import { toPromptProblem } from '@/lib/coding/tests';
+import { getProblemForGrading } from '@/lib/db/repo/problems';
+import { LIMITS } from '@/lib/executor/piston';
 import { generateFollowUp } from '@/lib/services/ai-interview';
-import type { CodingProblem } from '@/lib/types/problem';
 
 export const runtime = 'nodejs';
+
+const bodySchema = z.object({
+  problemId: z.string().min(1, 'problemId is required'),
+  userCode: z.string().max(LIMITS.maxCodeBytes, 'code is too large').default(''),
+  conversationHistory: z
+    .array(z.object({ role: z.enum(['user', 'interviewer']), text: z.string().max(4000) }))
+    .max(40)
+    .default([]),
+});
 
 export async function POST(request: Request): Promise<Response> {
   try {
     await requireUserId();
-    const body = await request.json();
 
-    const { problem, userCode, conversationHistory = [] } = body as {
-      problem: CodingProblem;
-      userCode: string;
-      conversationHistory?: { role: 'user' | 'interviewer'; text: string }[];
-    };
-
-    if (!problem?.title || !problem?.description) {
-      return Response.json({ error: 'problem with title and description is required' }, { status: 400 });
+    const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) {
+      return Response.json(
+        { error: parsed.error.issues[0]?.message ?? 'Invalid body' },
+        { status: 400 },
+      );
     }
+    const { problemId, userCode, conversationHistory } = parsed.data;
 
-    const question = await generateFollowUp({ problem, userCode: userCode || '', conversationHistory });
+    const problem = await getProblemForGrading(problemId);
+    if (!problem) return Response.json({ error: 'Problem not found' }, { status: 404 });
+
+    const question = await generateFollowUp({
+      problem: toPromptProblem(problem),
+      userCode,
+      conversationHistory,
+    });
     return Response.json({ question });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     if (message.includes('Unauthorized')) {
-      return Response.json({ error: message }, { status: 401 });
+      return Response.json({ error: 'Unauthorized' }, { status: 401 });
     }
     console.error('[/api/problems/followup] Error:', message);
-    return Response.json({ error: message }, { status: 500 });
+    return Response.json({ error: 'Follow-up failed' }, { status: 500 });
   }
 }

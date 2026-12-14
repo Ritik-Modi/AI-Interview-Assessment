@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { requireUserId } from '@/app/src/lib/auth';
 import { getInterview, insertCodeSubmission } from '@/lib/db/repo/interviews';
 import { isUuid } from '@/lib/db/repo/ids';
-import { getProblemTestCases } from '@/lib/db/repo/problems';
+import { getProblemForGrading } from '@/lib/db/repo/problems';
+import { visibleTests } from '@/lib/coding/tests';
 import type { TestCase } from '@/lib/executor/judge';
 import { ExecutorUnavailableError } from '@/lib/executor/errors';
 import { LIMITS } from '@/lib/executor/piston';
@@ -52,11 +53,13 @@ export async function POST(request: Request): Promise<Response> {
       }
     }
 
+    // "Run" checks the visible tests only. Hidden tests run on Submit
+    // (/api/problems/evaluate), which returns only pass/fail for them.
     let testCases: TestCase[] = [];
     if (problemId) {
-      const stored = await getProblemTestCases(problemId);
-      if (!stored) return Response.json({ error: 'Problem not found' }, { status: 404 });
-      testCases = stored;
+      const problem = await getProblemForGrading(problemId);
+      if (!problem) return Response.json({ error: 'Problem not found' }, { status: 404 });
+      testCases = visibleTests(problem.test_cases);
     }
 
     if (testCases.length > 0) {

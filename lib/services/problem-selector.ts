@@ -35,13 +35,18 @@ export async function selectProblems(options: SelectionOptions): Promise<CodingP
 
   const semanticQuery = queryParts.join(' — ');
 
-  // Try semantic search first
+  // Try semantic search first. If embeddings are unavailable (no key, API
+  // down), fall back to the keyword search below, which still only returns
+  // problems from our bank.
   const semanticResults = await searchProblemsBySimilarity({
     query: semanticQuery,
     difficulty,
     weakTags: weakTags.length > 0 ? weakTags : undefined,
     excludeIds,
     count,
+  }).catch((err: unknown) => {
+    console.error('[problem-selector] Semantic search failed:', (err as Error).message);
+    return [];
   });
 
   if (semanticResults.length >= count) {
