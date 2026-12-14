@@ -175,11 +175,26 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
       - iCloud made `"* 2.ts"` copies in `.next/types/`, which broke `tsc`. Delete them if typecheck reports duplicate identifiers there.
       - The e2e is not in CI (needs Clerk dev keys as GitHub secrets).
 
-- [ ] **T6 Secure the coding round with server-owned problems**
+- [x] **T6 Secure the coding round with server-owned problems**
   - `/api/problems/evaluate`, `hint` and `followup` take a `problemId` and load the problem from the DB. They ignore client-sent problem text.
   - Visible and hidden test split on problems (`test_cases` gets `hidden: boolean`). Hidden inputs and outputs are never returned to the client.
   - Evaluation combines the judge result (computed in code) with the LLM's quality notes.
   - Exit check for M0: 5–10 friends can finish a technical screen and a coding session end to end.
+  - **Handoff (T6, commits 3e34392 format-only, 57ac500)**
+    - **Built:**
+      - `lib/coding/tests.ts` (pure, unit-tested): `isHidden` (a missing flag counts as hidden, so unflagged imports leak nothing), `visibleTests`, `examplesFor`, `withVisibility` (seed helper), `redactJudgeResult`, `scoreFromJudge`, `judgeSummaryForModel`, `toPromptProblem`, and the `Evaluation` response type.
+      - `getProblemForGrading(id)` in `lib/db/repo/problems.ts` is the one loader for execute, evaluate, hint and followup. `getProblemTestCases` was removed.
+      - **Run** (`/api/problems/execute`) checks the visible tests only. **Submit** (`/api/problems/evaluate`, body `{ problemId, code, language, interviewId? }`) judges every test. Hidden results are `{ hidden: true, passed, status }`, and the combined stdout/stderr is dropped (user code can echo its stdin). The submission row stores pass counts and `eval_summary`, with stdout/stderr left empty for the same reason.
+      - Score = `round(100 × passed / total)` in code; `null` when the problem has no tests. The LLM (`reviewSubmission`, task `evaluate`) writes only complexity, code quality and suggestions. It never sees hidden tests, only a status summary such as "Passed 1 of 3 tests (failed: 2 wrong answer)". If it fails, Submit still returns the score with `notes: null`.
+      - Hint and followup take `{ problemId, ... }`, Zod-validated (code ≤ 64 KB, history ≤ 40 turns of ≤ 4000 chars). Their prompts get the title, description and visible examples only.
+      - Migration `0003_test_case_visibility` (data only): unflagged tests get `hidden`, with the first visible and the rest hidden. `db:seed` makes 2 tests visible per problem; `seed-github-problems` makes 1 visible.
+      - Selection: if embeddings fail, `selectProblems` falls back to keyword search over the bank. The session page no longer falls back to `/api/problems` (live LeetCode/Codeforces), because those problems can't be graded. Selected problems carry `examples` from visible tests.
+      - The session page's language list now matches D6 (python, javascript, java, cpp); the executor rejects anything else anyway.
+    - **Contracts for T7+:** any route or prompt that uses a stored problem goes through `getProblemForGrading` and `toPromptProblem`/`examplesFor`. Never return `test_cases`, `solution_code` or a raw `JudgeResult` that includes hidden tests; use `redactJudgeResult`. New problems should set `hidden` on every test.
+    - **Run & verify:** `pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build && pnpm test:e2e`. The e2e now also clicks Submit and checks score 100/100, "All tests: 3/3 passed (1 hidden)", that the request body has only `code, interviewId, language, problemId`, and that the hidden input is absent from the response.
+    - **Known limit:** a user can still learn one bit per Submit about hidden inputs (pass/fail, or status, conditioned on the input). Every judge has this; rate-limit Submit if it matters later.
+    - **Left for Ritik (M0 exit check):** 5–10 friends finishing a technical screen and a coding session end to end. In production this needs T4's executor VM (Run/Submit answer 503 without it) and Anthropic credit or `AI_MODEL_EVALUATE`/`HINT`/`FOLLOWUP` pointed at OpenAI (without it, Submit gives the score with no notes, and hints fail).
+    - **Gotcha:** iCloud again made dataless `"* 2.*"` copies in `.next/`, and `tsc` hung reading them. `find .next .next-e2e -name "* [0-9]*" -delete` fixed it. The first e2e run failed once on Clerk sign-in (network); a rerun passed.
 
 ### M1 · Voice v2: resume and project round
 
