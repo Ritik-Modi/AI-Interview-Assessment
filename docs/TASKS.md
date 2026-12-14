@@ -152,10 +152,28 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
     - **Left for Ritik:** create the VM and DNS name, give SSH access, then the thread runs setup, deploy and lockdown, sets `EXECUTOR_URL`/`EXECUTOR_SECRET` on Vercel, runs `pnpm executor:security --notes`, fixes what fails and ticks the box. Decision for you: Vercel has no fixed IPs, so `APP_CIDRS=any` leaves 443 open with the secret as the only gate (details in `infra/executor/README.md`).
     - **Unverified assumptions to check on the VM:** Piston `PISTON_LIMIT_OVERRIDES` keys and language names (`javascript`, `c++`), package names (`node`, `gcc`), and that `max_run_timeout` of 320 s is accepted.
 
-- [ ] **T5 Observability: Sentry, PostHog, smoke e2e**
+- [x] **T5 Observability: Sentry, PostHog, smoke e2e**
   - Sentry for server and client, with PII scrubbing. PostHog for funnels: sign-up, first session, first run. No resume or transcript text in any event.
   - Both skip cleanly without keys.
   - Playwright set up, with a smoke test: sign in through a Clerk test user → start a coding session → run code against a stubbed executor.
+  - **Handoff (T5, commit a75b3bc)**
+    - **Built:**
+      - Sentry 11 (`@sentry/nextjs`): `instrumentation.ts` (Node/edge init + `onRequestError`), `instrumentation-client.ts` (browser + `onRouterTransitionStart`), `sentry.{server,edge}.config.ts`, `withSentryConfig` in `next.config.ts` (import from `@sentry/nextjs/config` in v11). All `error.tsx` / `global-error.tsx` call `Sentry.captureException`. Shared options in `lib/observability/sentry-options.ts`; scrubbing in `lib/observability/scrub.ts` (details in `docs/NOTES.md` → Observability). No session replay.
+      - PostHog: funnel events are server-side only via `captureServerEvent(userId, name, props)` (`lib/analytics/server.ts`, sent in `after()`). Schemas in `lib/analytics/events.ts`: `user_signed_up` (webhook or `ensureUser()`), `interview_started` (`POST /api/interviews`), `code_run` (`POST /api/problems/execute`). Browser (`lib/analytics/client.ts`): pageviews + `identify(clerkUserId)` from `AnalyticsIdentify` in the root layout; autocapture/recording/surveys off, text masked, URL queries cut.
+      - **Bug fixed:** `POST /api/interviews` used `requireUserId()`, so creating an interview failed on the `users` FK until the Clerk webhook had run (it is still not configured). It now calls `ensureUser()`. `ensureUser()` had no callers before.
+      - Playwright 1.66 + `@clerk/testing`: `pnpm test:e2e`, `playwright.config.ts`, `e2e/`. Passes locally (about 30–60 s).
+    - **Contracts for T6+:**
+      - New analytics event = add a strict schema to `EVENT_SCHEMAS` (enums, numbers, booleans only) and call `captureServerEvent`. Never put text from the user, resume, transcript or code in a property.
+      - Don't add `extra` or request bodies to Sentry events; `scrubEvent` deletes them anyway.
+      - The e2e test stubs `/api/problems/select` in the browser and keys on the problem title, the `Start session` and `Run` buttons, `.monaco-editor` and the `Tests: N/M passed` text. T6 changes the coding routes: keep the spec passing (update `e2e/coding-smoke.spec.ts` and the seed in `e2e/global-setup.ts`, e.g. add `hidden` tests).
+    - **Run & verify:** `pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build && pnpm test:e2e`. One-time: `pnpm exec playwright install chromium`.
+    - **Left for Ritik (optional, nothing breaks without it):** create a Sentry project (Next.js) and a PostHog project (pick US or EU), then on Vercel set `NEXT_PUBLIC_SENTRY_DSN` (Production + Preview), `NEXT_PUBLIC_POSTHOG_KEY` + `NEXT_PUBLIC_POSTHOG_HOST` (Production only), and for source maps `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`. Then build the funnel in PostHog. Neither vendor has been checked with real keys.
+    - **Gotchas:**
+      - `next dev` adds `.next-e2e/types/**` to `tsconfig.json` when it starts with `NEXT_DIST_DIR=.next-e2e`; those lines are committed so the file stays clean.
+      - `next dev --hostname 127.0.0.1` breaks Next 16's internal proxy ("Failed to proxy http://localhost:3100"); the config uses `localhost`.
+      - `@clerk/testing` loads `.env.local` into the Playwright process. The web server env in `playwright.config.ts` sets the DB, executor, Sentry, PostHog and LLM keys explicitly, so `.env.local` can't switch them on.
+      - iCloud made `"* 2.ts"` copies in `.next/types/`, which broke `tsc`. Delete them if typecheck reports duplicate identifiers there.
+      - The e2e is not in CI (needs Clerk dev keys as GitHub secrets).
 
 - [ ] **T6 Secure the coding round with server-owned problems**
   - `/api/problems/evaluate`, `hint` and `followup` take a `problemId` and load the problem from the DB. They ignore client-sent problem text.
