@@ -1,18 +1,20 @@
-'use client'
+'use client';
 
-import { useEffect } from 'react'
-import { Button } from '@/app/src/components/ds/core/Button'
+import { useEffect } from 'react';
+import * as Sentry from '@sentry/nextjs';
+import { Button } from '@/app/src/components/ds/core/Button';
 
 export default function InterviewError({
   error,
   unstable_retry,
 }: {
-  error: Error & { digest?: string }
-  unstable_retry: () => void
+  error: Error & { digest?: string };
+  unstable_retry: () => void;
 }) {
   useEffect(() => {
-    console.error(error)
-  }, [error])
+    Sentry.captureException(error);
+    console.error(error);
+  }, [error]);
 
   return (
     <div
@@ -73,8 +75,7 @@ export default function InterviewError({
             lineHeight: 'var(--lh-relaxed)',
           }}
         >
-          Something went wrong loading the interview. Your progress has been
-          saved.
+          Something went wrong loading the interview. Your progress has been saved.
         </p>
 
         <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
@@ -87,5 +88,5 @@ export default function InterviewError({
         </div>
       </div>
     </div>
-  )
+  );
 }

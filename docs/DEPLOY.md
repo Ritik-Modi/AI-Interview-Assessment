@@ -80,6 +80,10 @@ upload small). It migrates the Neon `preview` branch before building.
 | `EXECUTOR_URL`, `EXECUTOR_SECRET` | `https://<executor domain>`, the secret | same | The executor VM (`infra/executor/README.md`). When both are set the run endpoint uses it; otherwise it falls back to `PISTON_URL`. Until the VM exists leave all three unset: the run endpoint returns 503. |
 | `PISTON_URL` | leave unset | leave unset | Piston-direct path for local dev only. Never point production at a Piston that isn't behind the executor. |
 | `SEED_ALLOW_REMOTE` | never | never | Laptop-only switch for `db:seed`. |
+| `NEXT_PUBLIC_SENTRY_DSN` | Sentry DSN | same DSN | Optional. Empty turns Sentry off. Events carry `environment` from `VERCEL_ENV`, so Production and Preview stay apart. |
+| `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | set | set | Optional, build-time. Uploads source maps; skipped unless all three are set. |
+| `NEXT_PUBLIC_POSTHOG_KEY` | PostHog project key | leave unset | Optional. Empty turns PostHog off. Leave it off on Preview so test traffic doesn't pollute the funnel. |
+| `NEXT_PUBLIC_POSTHOG_HOST` | `https://us.i.posthog.com` or `https://eu.i.posthog.com` | | Match the PostHog project's region. |
 
 Never set `TEST_DATABASE_URL` on Vercel. With the CLI:
 `vercel env add DATABASE_URL production` (it prompts for the value; nothing is written to the repo).

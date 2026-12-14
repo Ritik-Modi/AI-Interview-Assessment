@@ -1,17 +1,19 @@
-'use client'
+'use client';
 
-import { useEffect } from 'react'
+import { useEffect } from 'react';
+import * as Sentry from '@sentry/nextjs';
 
 export default function GlobalError({
   error,
   unstable_retry,
 }: {
-  error: Error & { digest?: string }
-  unstable_retry: () => void
+  error: Error & { digest?: string };
+  unstable_retry: () => void;
 }) {
   useEffect(() => {
-    console.error(error)
-  }, [error])
+    Sentry.captureException(error);
+    console.error(error);
+  }, [error]);
 
   return (
     <html lang="en">
@@ -23,8 +25,7 @@ export default function GlobalError({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          fontFamily:
-            'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+          fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
           padding: 24,
         }}
       >
@@ -65,8 +66,7 @@ export default function GlobalError({
               lineHeight: 1.6,
             }}
           >
-            Something went very wrong. The application encountered an
-            unrecoverable error.
+            Something went very wrong. The application encountered an unrecoverable error.
           </p>
 
           {error.digest && (
@@ -124,5 +124,5 @@ export default function GlobalError({
         </div>
       </body>
     </html>
-  )
+  );
 }

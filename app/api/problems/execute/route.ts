@@ -7,6 +7,8 @@ import type { TestCase } from '@/lib/executor/judge';
 import { ExecutorUnavailableError } from '@/lib/executor/errors';
 import { LIMITS } from '@/lib/executor/piston';
 import { isSupportedLanguage, judgeFor, runnerFor } from '@/lib/executor/select';
+import { analyticsLanguage } from '@/lib/analytics/events';
+import { captureServerEvent } from '@/lib/analytics/server';
 
 export const runtime = 'nodejs';
 
@@ -74,6 +76,14 @@ export async function POST(request: Request): Promise<Response> {
         });
       }
 
+      captureServerEvent(userId, 'code_run', {
+        language: analyticsLanguage(language),
+        mode: 'tests',
+        tests_total: results.testsTotal,
+        tests_passed: results.testsPassed,
+        all_passed: results.allPassed,
+        in_interview: Boolean(interviewId),
+      });
       return Response.json(results);
     }
 
@@ -90,6 +100,11 @@ export async function POST(request: Request): Promise<Response> {
       });
     }
 
+    captureServerEvent(userId, 'code_run', {
+      language: analyticsLanguage(language),
+      mode: 'stdin',
+      in_interview: Boolean(interviewId),
+    });
     return Response.json(result);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';

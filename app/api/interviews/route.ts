@@ -1,4 +1,5 @@
-import { requireUserId } from '@/app/src/lib/auth';
+import { ensureUser, requireUserId } from '@/app/src/lib/auth';
+import { captureServerEvent } from '@/lib/analytics/server';
 import { createInterview, listInterviews } from '@/lib/db/repo/interviews';
 import { getProblem } from '@/lib/db/repo/problems';
 import { getResume } from '@/lib/db/repo/resumes';
@@ -10,7 +11,9 @@ const VALID_TYPES: InterviewType[] = ['technical_screen', 'coding'];
 
 export async function POST(req: Request): Promise<Response> {
   try {
-    const userId = await requireUserId();
+    // interviews.user_id references users, so make sure the row exists even
+    // when the Clerk webhook has not landed (or is not configured) yet.
+    const { id: userId } = await ensureUser();
     const body = await req.json();
 
     const type: InterviewType = body.type;
@@ -45,6 +48,7 @@ export async function POST(req: Request): Promise<Response> {
       resume_id: resumeId,
     });
 
+    captureServerEvent(userId, 'interview_started', { interview_type: type });
     return Response.json({ interview }, { status: 201 });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';

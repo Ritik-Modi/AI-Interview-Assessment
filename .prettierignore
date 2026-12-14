@@ -1,6 +1,9 @@
 # Generated, vendored or not ours
 node_modules.nosync
 .next
+.next-e2e
+test-results
+playwright-report
 out
 build
 coverage
@@ -24,25 +27,18 @@ drizzle/meta
 /app/api/problems/leetcode/route.ts
 /app/api/problems/route.ts
 /app/api/resumes/upload/route.ts
-/app/coding/error.tsx
 /app/coding/loading.tsx
 /app/coding/page.tsx
 /app/coding/session/page.tsx
-/app/dashboard/error.tsx
 /app/dashboard/loading.tsx
 /app/dashboard/page.tsx
-/app/error.tsx
-/app/global-error.tsx
 /app/globals.css
-/app/history/error.tsx
 /app/history/loading.tsx
 /app/history/page.tsx
 /app/interview/\[interviewId\]/feedback/page.tsx
-/app/interview/error.tsx
 /app/interview/loading.tsx
 /app/interview/page.tsx
 /app/interview/session/page.tsx
-/app/layout.tsx
 /app/loading.tsx
 /app/not-found.tsx
 /app/page.tsx
@@ -77,7 +73,6 @@ drizzle/meta
 /lib/services/codeforces.ts
 /lib/services/leetcode.ts
 /lib/services/voice-interview.test.ts
-/next.config.ts
 /postcss.config.mjs
 /proxy.ts
 /scripts/parse-github-problems.ts

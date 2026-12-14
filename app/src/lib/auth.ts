@@ -11,6 +11,7 @@ import 'server-only';
 import { auth, currentUser } from '@clerk/nextjs/server';
 import { getUser, upsertUser } from '@/lib/db/repo/users';
 import type { User } from '@/lib/db/schema';
+import { captureServerEvent } from '@/lib/analytics/server';
 
 /**
  * Returns the Clerk user id for the current request, or throws if the
@@ -44,5 +45,7 @@ export async function ensureUser(): Promise<User> {
 
   const fullName = [cu?.firstName, cu?.lastName].filter(Boolean).join(' ').trim() || null;
 
-  return upsertUser({ id: userId, email, full_name: fullName });
+  const user = await upsertUser({ id: userId, email, full_name: fullName });
+  captureServerEvent(userId, 'user_signed_up', { via: 'first_request' });
+  return user;
 }

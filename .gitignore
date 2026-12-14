@@ -54,3 +54,9 @@ _temp_*
 
 # Executor build output
 /executor/dist
+
+# Playwright e2e
+/.next-e2e/
+/test-results/
+/playwright-report/
+/playwright/.cache/

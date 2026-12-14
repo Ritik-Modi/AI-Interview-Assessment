@@ -1,18 +1,20 @@
-'use client'
+'use client';
 
-import { useEffect } from 'react'
-import { Button } from '@/app/src/components/ds/core/Button'
+import { useEffect } from 'react';
+import * as Sentry from '@sentry/nextjs';
+import { Button } from '@/app/src/components/ds/core/Button';
 
 export default function Error({
   error,
   unstable_retry,
 }: {
-  error: Error & { digest?: string }
-  unstable_retry: () => void
+  error: Error & { digest?: string };
+  unstable_retry: () => void;
 }) {
   useEffect(() => {
-    console.error(error)
-  }, [error])
+    Sentry.captureException(error);
+    console.error(error);
+  }, [error]);
 
   return (
     <div
@@ -108,5 +110,5 @@ export default function Error({
         </div>
       </div>
     </div>
-  )
+  );
 }

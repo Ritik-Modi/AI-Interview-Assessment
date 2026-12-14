@@ -16,7 +16,8 @@
 
 import { Webhook } from 'svix';
 import { clerkWebhookSecret } from '@/app/src/lib/env';
-import { deleteUser, upsertUser } from '@/lib/db/repo/users';
+import { captureServerEvent } from '@/lib/analytics/server';
+import { deleteUser, getUser, upsertUser } from '@/lib/db/repo/users';
 
 export const runtime = 'nodejs';
 
@@ -85,7 +86,10 @@ export async function POST(req: Request): Promise<Response> {
           // Without an email we can't satisfy the NOT NULL/unique constraint.
           return new Response('Skipped: no email on user', { status: 202 });
         }
+        // Count a sign-up once: skip it if ensureUser() already made the row.
+        const isNew = evt.type === 'user.created' && !(await getUser(data.id));
         await upsertUser({ id: data.id, email, full_name: fullName(data) });
+        if (isNew) captureServerEvent(data.id, 'user_signed_up', { via: 'webhook' });
         break;
       }
       case 'user.deleted': {
