@@ -29,7 +29,6 @@ drizzle/meta
 /app/api/resumes/upload/route.ts
 /app/coding/loading.tsx
 /app/coding/page.tsx
-/app/coding/session/page.tsx
 /app/dashboard/loading.tsx
 /app/dashboard/page.tsx
 /app/globals.css
