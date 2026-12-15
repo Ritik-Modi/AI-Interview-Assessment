@@ -29,7 +29,8 @@ Data residency: user data is stored in Singapore. Note this in the privacy notic
 | Env vars on Vercel | Clerk keys and URLs, OpenAI, Anthropic, `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, for Production and Preview. R2 is not set yet (no keys). |
 | Deployment Protection | On for Preview, with one "Protection Bypass for Automation" secret. |
 
-A preview deploy from the laptop: `vercel deploy --yes --target preview` (`.vercelignore` keeps the
+A preview deploy from the laptop: `vercel deploy --yes --environment preview`, then move the
+`interviewai-preview-rm.vercel.app` alias to it (see Clerk webhook) (`.vercelignore` keeps the
 upload small). It migrates the Neon `preview` branch before building.
 
 ## Neon (one-time)
@@ -114,9 +115,13 @@ use Neon's point-in-time restore (6-hour window on the free plan) if a migration
 
 Clerk → **Webhooks** → **Add endpoint**, once per environment:
 
-- URL: `https://<deploy-host>/api/webhooks/clerk`. For Preview, use the stable branch alias
-  (`<project>-git-main-<team>.vercel.app`) and append
+- URL: `https://<deploy-host>/api/webhooks/clerk`. For Preview, use the alias
+  `interviewai-preview-rm.vercel.app` and append
   `?x-vercel-protection-bypass=<bypass secret>` so it passes Deployment Protection.
+  Don't use `<project>-git-main-<team>.vercel.app`: `main` is the production branch, so that alias
+  points at the Production deploy and its Production secret (the Preview secret gets HTTP 400).
+  After each preview deploy, move the alias:
+  `vercel alias set <new preview url> interviewai-preview-rm.vercel.app`.
 - Events: `user.created`, `user.updated`, `user.deleted`.
 - Copy the endpoint's **Signing Secret** into `CLERK_WEBHOOK_SIGNING_SECRET` for that
   environment, then redeploy so the function picks it up.
