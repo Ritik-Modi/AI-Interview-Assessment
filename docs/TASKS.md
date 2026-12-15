@@ -14,7 +14,7 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
 | D4 | Voice stack | LiveKit Agents for Node, self-hosted worker on a Mumbai VM, LiveKit Cloud media. STT and TTS vendors are picked by the T12 bake-off (Sarvam vs Deepgram). Browser Web Speech stays as a fallback behind a flag. |
 | D5 | Code execution | Self-hosted Piston on an isolated Linux VM with no egress, behind our own executor API with a queue. There is no Docker on the Mac, so dev runs against the VM (or Docker Desktop if Ritik installs it). |
 | D6 | Problem format | stdin/stdout only in v1. Languages: C++, Java, Python, JavaScript. |
-| D7 | Content | Original problems and questions only, plus Apache/MIT sources with attribution. LeetCode and Codeforces give metadata, links and user stats only (§7.5). |
+| D7 | Content | Mix of two kinds (Ritik, 15 Dec). **Seeded problems** solved in-app: original problems plus Apache/MIT sources with attribution. **Linked problems**: LeetCode and Codeforces metadata, tags, ratings and URLs shown with a "Solve on" link, plus user stats. Never store their statement text (§7.5). |
 | D8 | Payments | Polar, priced in INR, behind a `billing` interface. Smallest purchase ₹299 (§9.3). |
 | D9 | Interview language | The AI speaks English and accepts Hinglish answers. |
 | D10 | Age gate | 18+ at launch (§8.3). |
@@ -258,7 +258,7 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
 
 - [ ] **T16 👤 Problem bank to 60–100 (content sprint)**
   - Use T15 to cover the SDE-fresher core: arrays, strings, hashing, two pointers, sorting, stacks, BFS/DFS, binary search and basic DP.
-  - Map Codeforces and LeetCode ingestion to metadata, links and ratings only. Remove LeetCode statement ingestion from seeds. Keep `interactive-coding-challenges` with its Apache-2.0 NOTICE.
+  - Seed in-app problems from T15 and interactive-coding-challenges. Import Codeforces and LeetCode as linked problems (metadata, tags, ratings, URL, "Solve on" link), mapped to our skill tags and difficulty. Remove LeetCode statement ingestion from seeds. Keep `interactive-coding-challenges` with its Apache-2.0 NOTICE.
   - Write the source mapping into `docs/NOTES.md`.
   - 👤 Ritik reviews each problem, about 20–40 minutes each.
 
