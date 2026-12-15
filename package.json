@@ -24,6 +24,8 @@
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.118",
+    "@ai-sdk/google": "^4.0.139",
+    "@ai-sdk/groq": "^4.0.95",
     "@ai-sdk/openai": "^4.0.132",
     "@aws-sdk/client-s3": "^3.1068.0",
     "@aws-sdk/s3-request-presigner": "^3.1068.0",

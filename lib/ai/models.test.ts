@@ -13,6 +13,13 @@ describe('parseModelSpec', () => {
     expect(parseModelSpec('openai:ft:gpt-x:org').modelId).toBe('ft:gpt-x:org');
   });
 
+  it.each([
+    ['groq:openai/gpt-oss-120b', 'groq', 'openai/gpt-oss-120b'],
+    ['google:gemini-3.1-flash-lite', 'google', 'gemini-3.1-flash-lite'],
+  ])('accepts the free-tier provider in %s', (raw, provider, modelId) => {
+    expect(parseModelSpec(raw)).toEqual({ provider, modelId });
+  });
+
   it.each(['claude-haiku-5-5', ':x', 'anthropic:', 'bogus:model'])('rejects %s', (raw) => {
     expect(() => parseModelSpec(raw)).toThrow();
   });
