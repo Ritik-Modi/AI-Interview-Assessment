@@ -9,3 +9,9 @@
 !/.env.example
 /executor
 /infra
+# Test-only code. It imports /executor, which is not uploaded, and next build type-checks every .ts file.
+/e2e
+/playwright.config.ts
+/test-results
+/.next-e2e
+/*.tsbuildinfo
