@@ -13,7 +13,7 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
 | D3 | Text LLMs | AI SDK router (`lib/ai/models.ts`). Anthropic defaults (Haiku 5.5 / Sonnet 5.5), OpenAI as the configured fallback per task. No free tiers that train on data for real users (§4.10). |
 | D4 | Voice stack | LiveKit Agents for Node, self-hosted worker on a Mumbai VM, LiveKit Cloud media. STT and TTS vendors are picked by the T12 bake-off (Sarvam vs Deepgram). Browser Web Speech stays as a fallback behind a flag. |
 | D5 | Code execution | Self-hosted Piston on an isolated Linux VM with no egress, behind our own executor API with a queue. There is no Docker on the Mac, so dev runs against the VM (or Docker Desktop if Ritik installs it). |
-| D6 | Problem format | stdin/stdout only in v1. Languages: C++, Java, Python, JavaScript. |
+| D6 | Problem format | stdin/stdout only in v1. Languages: C++, Java, Python, JavaScript. Exceptions: LLD problems use a small per-language driver (T16a), and DB design and SQL problems run on a sandboxed Postgres (T16b). |
 | D7 | Content | Mix of two kinds (Ritik, 15 Dec). **Seeded problems** solved in-app: original problems plus Apache/MIT sources with attribution. **Linked problems**: LeetCode and Codeforces metadata, tags, ratings and URLs shown with a "Solve on" link, plus user stats. Never store their statement text (§7.5). |
 | D8 | Payments | Polar, priced in INR, behind a `billing` interface. Smallest purchase ₹299 (§9.3). |
 | D9 | Interview language | The AI speaks English and accepts Hinglish answers. |
@@ -261,6 +261,21 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
   - Seed in-app problems from T15 and interactive-coding-challenges. Import Codeforces and LeetCode as linked problems (metadata, tags, ratings, URL, "Solve on" link), mapped to our skill tags and difficulty. Remove LeetCode statement ingestion from seeds. Keep `interactive-coding-challenges` with its Apache-2.0 NOTICE.
   - Write the source mapping into `docs/NOTES.md`.
   - 👤 Ritik reviews each problem, about 20–40 minutes each.
+
+- [ ] **T16a LLD round (object-oriented design)** (added 15 Dec: LLD and DB design before launch, HLD stays T35)
+  - `problems.kind` gets `lld`. Each LLD problem has original requirements, a fixed public API (class and method names) per language, and a driver per language that reads operations from stdin, calls the user's classes and prints results. This is the one exception to D6's plain stdin/stdout; the executor appends the driver to the user's code. Keep the driver format small so T34 can reuse it.
+  - Hidden tests are operation scripts run through the driver, scored in code like T6. Then the LLM grades the design against a rubric (responsibilities, SOLID, coupling, patterns used where they help, extensibility, edge cases), citing code lines. Scores come from code: tests plus rubric items, with the LLM only choosing rubric levels and writing notes.
+  - Ends with one "requirement change" follow-up (for example, "add EV charging spots") answered in text, or by voice once T14 exists.
+  - Content through the T15 pipeline: 8–10 original problems (parking lot, elevator, LRU cache, library, expense splitter, movie booking, vending machine, rate limiter, snake and ladder), with reference solutions in all four languages. 👤 Ritik reviews each one.
+  - Emits evidence for OOP, SOLID and design-pattern skills (T17). Added as a block in the SDE fresher track (T20).
+
+- [ ] **T16b Database design + SQL round**
+  - `problems.kind` gets `db_design` and `sql`. A `db_design` problem gives requirements and access patterns; the user writes PostgreSQL DDL. A `sql` problem gives a schema with seed data; the user writes a query.
+  - Runner on the executor VM, with no egress, a time limit and a memory limit: a throwaway Postgres per run. Default is PGlite (Postgres compiled to WASM; check its license and limits first), with a real Postgres container as the fallback if PGlite falls short. Never run user SQL against Neon.
+  - Checks in code, as hidden tests: the DDL applies cleanly, required tables and columns exist (read from `information_schema`), valid fixture inserts succeed and invalid ones fail (PK, FK, unique, not null, check), and reference queries return the expected rows. `sql` problems compare the result set (order-insensitive unless the problem asks for an order).
+  - LLM rubric for `db_design`: normalization (up to 3NF, or justified denormalization), keys, indexes that match the stated access patterns, naming and trade-offs. Same rule as T16a: the score comes from code.
+  - Content: 8–10 original schema problems (e-commerce, library, hospital, ride-hailing, banking, social feed…) and 20–30 SQL query problems (joins, group by, window functions, subqueries). 👤 Ritik reviews.
+  - Emits evidence for DBMS skills (T17), and pairs with the DBMS concept drills in T19. Added as a block in the SDE fresher track (T20).
 
 ### M3 · Skill map, concept drills, two role tracks
 
