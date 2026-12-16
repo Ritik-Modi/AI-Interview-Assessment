@@ -2,6 +2,9 @@ import type { NextConfig } from 'next';
 import { withSentryConfig } from '@sentry/nextjs/config';
 
 const nextConfig: NextConfig = {
+  // pdf-parse loads pdfjs workers and the native @napi-rs/canvas at runtime;
+  // bundling them breaks resume parsing on Vercel ("DOMMatrix is not defined").
+  serverExternalPackages: ['pdf-parse', 'pdfjs-dist', '@napi-rs/canvas'],
   // The e2e smoke test runs its own dev server in a separate folder, so it
   // never clashes with a dev server you already have running.
   ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),

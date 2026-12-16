@@ -10,6 +10,9 @@
 // =====================================================================
 
 import 'server-only';
+// Must load before 'pdf-parse': it sets up the canvas polyfills (DOMMatrix etc.)
+// that pdfjs needs on serverless Node. See pdf-parse docs/troubleshooting.md.
+import { CanvasFactory } from 'pdf-parse/worker';
 import { PDFParse } from 'pdf-parse';
 import { generateText, Output } from 'ai';
 import { z } from 'zod';
@@ -32,7 +35,7 @@ const resumeSummarySchema = z.object({
  */
 async function extractText(r2Key: string): Promise<string> {
   const buffer = await downloadFile(r2Key);
-  const parser = new PDFParse({ data: new Uint8Array(buffer) });
+  const parser = new PDFParse({ data: new Uint8Array(buffer), CanvasFactory });
   const result = await parser.getText();
   await parser.destroy();
   return result.text.trim();
