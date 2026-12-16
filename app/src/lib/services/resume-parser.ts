@@ -51,7 +51,11 @@ async function summarizeResume(rawText: string): Promise<{ summary: string; skil
   const { output } = await generateText({
     model: modelFor('parse'),
     temperature: 0.2,
-    maxOutputTokens: 1200,
+    // Reasoning models (Groq gpt-oss) spend output tokens on hidden reasoning
+    // first. At 1200 the JSON got cut off and Groq rejected it
+    // ("Failed to validate JSON"), so leave room and keep reasoning short.
+    maxOutputTokens: 4000,
+    providerOptions: { groq: { reasoningEffort: 'low' } },
     output: Output.object({ schema: resumeSummarySchema }),
     instructions: `You are a resume analysis assistant. Given resume text, produce:
 - "summary": A concise professional summary of the candidate (~500 tokens max). Include their experience level, primary domain, key projects, and notable achievements. Written in third person, suitable for an AI interviewer's context.
