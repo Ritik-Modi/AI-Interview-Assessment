@@ -141,7 +141,7 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
     - R2 bucket `interviewai-resumes` is set on Vercel and tested (put/get/delete).
     - **Known:** Production and Preview share one Clerk dev instance, so a sign-up fires both endpoints and lands in Neon `main` too. Split the instances when Clerk production (custom domain) is set up at launch.
 
-- [ ] **T4 👤 Executor service on an isolated VM (D5)**
+- [x] **T4 👤 Executor service on an isolated VM (D5)**
   - `executor/` folder: a small Node HTTP service (Fastify or plain `node:http`) with:
     - shared-secret auth;
     - a BullMQ queue on local Redis, with concurrency control;
@@ -163,7 +163,7 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
     - **Ran on the VM:** `setup.sh`, `deploy.sh`, `lockdown.sh` with `ADMIN_CIDR=0.0.0.0/0 APP_CIDRS=any`. SSH is limited by the AWS security group instead (22 from Ritik's IP only, 443 from anywhere, 80 closed), because his Jio IP changes; update that rule when SSH times out.
     - **Fixes:** `setup.sh` used Piston override keys that don't exist (`max_run_timeout`), which made Piston exit on start; it now uses `run_timeout` + `run_cpu_time`. `gpg --batch --yes` so setup can re-run. `lockdown.sh` dropped the host's traffic to Piston on `docker0` (every run failed with "Piston unreachable"); it now allows host → containers and drops container → host. Checked from inside the Piston container: internet, host ports and the AWS metadata endpoint are all unreachable. The security suite's env check allows `PISTON_LANGUAGE`, which Piston sets on every job (the language name).
     - **Result:** `pnpm executor:security` 20/20 (`docs/NOTES.md`). `EXECUTOR_URL` and `EXECUTOR_SECRET` set on Vercel for Production and Preview. The secret lives only in `/etc/executor.env` on the VM and in Vercel.
-    - **Left for Ritik:** on production, sign in, run and submit one coding problem. If Run no longer answers 503, tick T4.
+    - **Verified 16 Dec:** Ritik ran and submitted on production; the executor judged all tests and Submit returned a score with notes. Production had no problems; the 3 `db:seed` problems were inserted into Neon `main` (no dev user). Hard has none yet (T15).
 
 - [x] **T5 Observability: Sentry, PostHog, smoke e2e**
   - Sentry for server and client, with PII scrubbing. PostHog for funnels: sign-up, first session, first run. No resume or transcript text in any event.
