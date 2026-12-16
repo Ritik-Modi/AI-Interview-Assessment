@@ -122,7 +122,7 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
       - Smoke: without a session, Clerk's `auth.protect()` in `proxy.ts` answers API routes with a 307 to `/sign-in`, not a 401 (unchanged from before). The Clerk webhook was checked end to end with a locally signed svix event: it upserted a user into `interview_dev`. With the real `.env.local` it returns 500 until `CLERK_WEBHOOK_SIGNING_SECRET` is set (T3).
       - `lib/services/skill-memory.PROTOTYPE.html` is an untracked file that isn't mine; I left it alone.
 
-- [ ] **T3 👤 Neon + Vercel production setup**
+- [x] **T3 👤 Neon + Vercel production setup**
   - Ritik creates (or approves) a Neon project in the region closest to Mumbai, and a Vercel project.
   - The thread sets the Vercel function region to `bom1` (`vercel.json`), documents the env vars, runs migrations on Neon, and adds `pnpm db:migrate` to the deploy flow.
   - Clerk webhook signing secret set, and the webhook verified end to end.
@@ -133,6 +133,13 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
     - **Done 12 Dec:** Neon `interviewai` (Singapore, PG 17) with `main` + `preview` branches, both migrated. Vercel project `interviewai`, linked to GitHub (push to `main` = Production deploy), env vars set for Production and Preview, Preview protected with an automation bypass secret. Production: https://interviewai-liart-pi.vercel.app. Both builds ran `db:migrate` on their own branch.
     - **Left for Ritik:** add the two Clerk webhook endpoints and give their signing secrets; then the thread sets `CLERK_WEBHOOK_SIGNING_SECRET`, redeploys, runs `pnpm webhook:smoke`, and a real sign-up on the preview must create a row in Neon `preview`. R2 keys are still missing (resume upload and semantic problem selection fail until set).
     - **Gotcha:** iCloud offloaded repo and `.git` files on 11 Dec and every git and build command hung until they were downloaded again. Move the project out of iCloud Drive.
+  - **Handoff (T3 done 16 Dec, commits 6bde6cf, f537087, 9964e72)**
+    - Real sign-up on the preview created its row in Neon `preview` (and in `main`, see below). `pnpm webhook:smoke` returns 200 on Production and Preview.
+    - Every deploy from T5 to 15 Dec had failed: `next build` type-checks `e2e/`, which imports `/executor`, and `/executor` is not uploaded. `.vercelignore` now leaves out `/e2e`, `playwright.config.ts`, `.next-e2e` and build caches.
+    - Clerk's Preview endpoint uses the alias `interviewai-preview-rm.vercel.app`. `…-git-main-…` points at Production because `main` is the production branch. Move the alias after each preview deploy (`docs/DEPLOY.md`).
+    - Free LLMs: all six tasks run on Groq through `AI_MODEL_*` (providers `groq` and `google` added in `lib/ai/models.ts`). The Anthropic and OpenAI accounts have no credit, so embeddings fail and problem selection uses keyword search.
+    - R2 bucket `interviewai-resumes` is set on Vercel and tested (put/get/delete).
+    - **Known:** Production and Preview share one Clerk dev instance, so a sign-up fires both endpoints and lands in Neon `main` too. Split the instances when Clerk production (custom domain) is set up at launch.
 
 - [ ] **T4 👤 Executor service on an isolated VM (D5)**
   - `executor/` folder: a small Node HTTP service (Fastify or plain `node:http`) with:
