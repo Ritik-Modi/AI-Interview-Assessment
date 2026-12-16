@@ -1,19 +1,37 @@
 'use client';
 
 // =====================================================================
-// ResumeUpload — drag-and-drop PDF upload with parsing progress.
+// ResumeUpload — drag-and-drop PDF upload; analysis runs in the background.
 //
 // Flow:
-//   1. User drops/selects a PDF
-//   2. Requests presigned URL from /api/resumes/upload
-//   3. Uploads directly to R2
-//   4. Calls /api/resumes/parse to extract + summarize
-//   5. Displays the parsed result (summary + skills)
+//   1. On mount, loads the user's latest resume (GET /api/resumes)
+//   2. User drops/selects a PDF → presigned URL from /api/resumes/upload
+//   3. Browser uploads directly to R2
+//   4. POST /api/resumes/parse saves it as 'processing' and returns at once;
+//      the card shows the resume right away
+//   5. Polls GET /api/resumes/[id] until 'ready' (summary + skills) or
+//      'failed' (message + Retry, which reuses the file already in R2)
 // =====================================================================
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useAuth } from '@clerk/nextjs';
 import type { Resume } from '@/lib/db/schema';
+
+/** A resume as the API returns it (dates as ISO strings, plus a link to the PDF). */
+type ResumeJson = Omit<Resume, 'created_at' | 'status_updated_at' | 'parsed_text'> & {
+  created_at: string;
+  status_updated_at: string;
+  view_url: string | null;
+};
+
+type UploadState = 'loading' | 'idle' | 'uploading' | 'saved' | 'error';
+
+type Props = {
+  onComplete?: (resume: ResumeJson) => void;
+  existingResume?: ResumeJson | null;
+};
+
+const POLL_MS = 3000;
 
 /** Reads an error message from a failed response, even if the body is HTML. */
 async function errorFrom(res: Response, fallback: string): Promise<string> {
@@ -26,20 +44,11 @@ async function errorFrom(res: Response, fallback: string): Promise<string> {
   }
 }
 
-/** A resume row as the API returns it (JSON turns dates into ISO strings). */
-type ResumeJson = Omit<Resume, 'created_at'> & { created_at: string };
-
-type UploadState = 'idle' | 'uploading' | 'parsing' | 'done' | 'error';
-
-type Props = {
-  onComplete?: (resume: ResumeJson) => void;
-  existingResume?: ResumeJson | null;
-};
-
 export function ResumeUpload({ onComplete, existingResume }: Props) {
-  const [state, setState] = useState<UploadState>(existingResume ? 'done' : 'idle');
+  const [state, setState] = useState<UploadState>(existingResume ? 'saved' : 'loading');
   const [error, setError] = useState<string | null>(null);
   const [resume, setResume] = useState<ResumeJson | null>(existingResume ?? null);
+  const [retrying, setRetrying] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const { getToken } = useAuth();
@@ -48,20 +57,69 @@ export function ResumeUpload({ onComplete, existingResume }: Props) {
    * Calls our API with a fresh Clerk token. The session cookie lives ~60s,
    * and a slow R2 upload can outlast it, so don't rely on the cookie alone.
    */
-  const apiPost = useCallback(
-    async (url: string, body: unknown) => {
+  const api = useCallback(
+    async (url: string, init: { method?: 'GET' | 'POST'; body?: unknown } = {}) => {
       const token = await getToken();
       return fetch(url, {
-        method: 'POST',
+        method: init.method ?? 'GET',
         headers: {
-          'Content-Type': 'application/json',
+          ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify(body),
+        body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
       });
     },
     [getToken],
   );
+
+  // Load the latest resume so a refresh shows what's already uploaded.
+  useEffect(() => {
+    if (existingResume) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await api('/api/resumes');
+        if (!res.ok) throw new Error();
+        const { resumes } = (await res.json()) as { resumes: ResumeJson[] };
+        if (cancelled) return;
+        if (resumes[0]) {
+          setResume(resumes[0]);
+          setState('saved');
+        } else {
+          setState('idle');
+        }
+      } catch {
+        if (!cancelled) setState('idle');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [api, existingResume]);
+
+  // While the analysis runs, poll until it settles.
+  const resumeId = resume?.id;
+  const processing = resume?.status === 'processing';
+  useEffect(() => {
+    if (!resumeId || !processing) return;
+    let cancelled = false;
+    const timer = setInterval(async () => {
+      try {
+        const res = await api(`/api/resumes/${resumeId}`);
+        if (!res.ok || cancelled) return;
+        const { resume: next } = (await res.json()) as { resume: ResumeJson };
+        if (cancelled) return;
+        setResume(next);
+        if (next.status === 'ready') onComplete?.(next);
+      } catch {
+        // Network blip: try again on the next tick.
+      }
+    }, POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [api, resumeId, processing, onComplete]);
 
   const handleFile = useCallback(
     async (file: File) => {
@@ -70,26 +128,25 @@ export function ResumeUpload({ onComplete, existingResume }: Props) {
       // Validate client-side
       if (file.type !== 'application/pdf') {
         setError('Only PDF files are accepted.');
+        setState('error');
         return;
       }
       if (file.size > 10 * 1024 * 1024) {
         setError('File must be under 10 MB.');
+        setState('error');
         return;
       }
 
       try {
         // Step 1: Get presigned upload URL
         setState('uploading');
-        const uploadRes = await apiPost('/api/resumes/upload', {
-          fileName: file.name,
-          fileSize: file.size,
-          contentType: file.type,
+        const uploadRes = await api('/api/resumes/upload', {
+          method: 'POST',
+          body: { fileName: file.name, fileSize: file.size, contentType: file.type },
         });
-
         if (!uploadRes.ok) {
           throw new Error(await errorFrom(uploadRes, 'Failed to get upload URL'));
         }
-
         const { uploadUrl, r2Key, fileName } = await uploadRes.json();
 
         // Step 2: Upload directly to R2
@@ -98,30 +155,44 @@ export function ResumeUpload({ onComplete, existingResume }: Props) {
           headers: { 'Content-Type': file.type },
           body: file,
         });
-
         if (!putRes.ok) {
           throw new Error('Failed to upload file to storage');
         }
 
-        // Step 3: Parse (extract text + LLM summarization)
-        setState('parsing');
-        const parseRes = await apiPost('/api/resumes/parse', { r2Key, fileName });
-
-        if (!parseRes.ok) {
-          throw new Error(await errorFrom(parseRes, 'Failed to parse resume'));
+        // Step 3: Save it; analysis continues on the server in the background.
+        const saveRes = await api('/api/resumes/parse', {
+          method: 'POST',
+          body: { r2Key, fileName },
+        });
+        if (!saveRes.ok) {
+          throw new Error(await errorFrom(saveRes, 'Failed to save resume'));
         }
-
-        const { resume: parsedResume } = await parseRes.json();
-        setResume(parsedResume);
-        setState('done');
-        onComplete?.(parsedResume);
+        const { resume: saved } = (await saveRes.json()) as { resume: ResumeJson };
+        setResume(saved);
+        setState('saved');
       } catch (err) {
         setState('error');
         setError(err instanceof Error ? err.message : 'Something went wrong');
       }
     },
-    [onComplete, apiPost],
+    [api],
   );
+
+  const handleRetry = useCallback(async () => {
+    if (!resume) return;
+    setRetrying(true);
+    try {
+      const res = await api(`/api/resumes/${resume.id}/retry`, { method: 'POST' });
+      if (!res.ok) {
+        setResume({ ...resume, error: await errorFrom(res, 'Retry failed') });
+        return;
+      }
+      const { resume: next } = (await res.json()) as { resume: ResumeJson };
+      setResume(next);
+    } finally {
+      setRetrying(false);
+    }
+  }, [api, resume]);
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
@@ -139,31 +210,87 @@ export function ResumeUpload({ onComplete, existingResume }: Props) {
     setError(null);
   };
 
-  // ─── Render: Done state (show parsed resume) ───
-  if (state === 'done' && resume) {
+  // ─── Render: loading the saved resume ───
+  if (state === 'loading') {
+    return (
+      <div style={{ ...styles.container, ...styles.loadingBox }}>
+        <Spinner />
+      </div>
+    );
+  }
+
+  // ─── Render: a saved resume (processing, ready or failed) ───
+  if (state === 'saved' && resume) {
+    const meta =
+      resume.status === 'ready'
+        ? `Analyzed · ${resume.skills?.length ?? 0} skills extracted`
+        : resume.status === 'processing'
+          ? 'Uploaded · analyzing with AI…'
+          : 'Uploaded · analysis failed';
+
     return (
       <div style={styles.container}>
         <div style={styles.doneHeader}>
           <div style={styles.fileIcon}>
             <PdfIcon />
           </div>
-          <div style={{ flex: 1 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
             <div style={styles.fileName}>{resume.file_name || 'Resume'}</div>
-            <div style={styles.meta}>Parsed · {resume.skills?.length ?? 0} skills extracted</div>
+            <div style={styles.meta}>{meta}</div>
           </div>
+          {resume.view_url && (
+            <a
+              href={resume.view_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={styles.replaceBtn}
+            >
+              View
+            </a>
+          )}
           <button onClick={handleReplace} style={styles.replaceBtn}>
             Replace
           </button>
         </div>
 
-        {resume.summary && (
+        {resume.status === 'processing' && (
+          <div style={{ ...styles.summaryBox, ...styles.statusRow }}>
+            <Spinner />
+            <div>
+              <div style={styles.dropLabel}>Analyzing your resume…</div>
+              <div style={styles.dropHint}>
+                Extracting text, writing a summary and listing skills. You can leave this page; it
+                keeps going.
+              </div>
+            </div>
+          </div>
+        )}
+
+        {resume.status === 'failed' && (
+          <div style={{ ...styles.summaryBox, ...styles.statusRow }}>
+            <ErrorIcon />
+            <div style={{ flex: 1 }}>
+              <div style={{ ...styles.dropLabel, color: 'var(--error, #ef4444)' }}>
+                {resume.error || 'Analysis failed. Please retry.'}
+              </div>
+              <div style={styles.dropHint}>
+                Your file is saved. Retry doesn&apos;t need a new upload.
+              </div>
+            </div>
+            <button onClick={handleRetry} disabled={retrying} style={styles.replaceBtn}>
+              {retrying ? 'Retrying…' : 'Retry'}
+            </button>
+          </div>
+        )}
+
+        {resume.status === 'ready' && resume.summary && (
           <div style={styles.summaryBox}>
             <div style={styles.summaryLabel}>AI Summary</div>
             <p style={styles.summaryText}>{resume.summary}</p>
           </div>
         )}
 
-        {resume.skills && resume.skills.length > 0 && (
+        {resume.status === 'ready' && resume.skills && resume.skills.length > 0 && (
           <div style={styles.skillsBox}>
             <div style={styles.summaryLabel}>Skills</div>
             <div style={styles.skillsGrid}>
@@ -179,7 +306,7 @@ export function ResumeUpload({ onComplete, existingResume }: Props) {
     );
   }
 
-  // ─── Render: Upload / Parsing state ───
+  // ─── Render: Upload state ───
   return (
     <div style={styles.container}>
       <div
@@ -189,7 +316,7 @@ export function ResumeUpload({ onComplete, existingResume }: Props) {
         }}
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
-        onClick={() => inputRef.current?.click()}
+        onClick={() => state !== 'uploading' && inputRef.current?.click()}
         style={{
           ...styles.dropzone,
           borderColor: dragOver ? 'var(--accent)' : 'var(--stroke-soft)',
@@ -209,6 +336,7 @@ export function ResumeUpload({ onComplete, existingResume }: Props) {
           style={{ display: 'none' }}
           onChange={(e) => {
             const file = e.target.files?.[0];
+            e.target.value = ''; // let the same file be picked again
             if (file) handleFile(file);
           }}
         />
@@ -227,14 +355,6 @@ export function ResumeUpload({ onComplete, existingResume }: Props) {
           <>
             <Spinner />
             <div style={styles.dropLabel}>Uploading…</div>
-          </>
-        )}
-
-        {state === 'parsing' && (
-          <>
-            <Spinner />
-            <div style={styles.dropLabel}>Analyzing resume with AI…</div>
-            <div style={styles.dropHint}>Extracting text & summarizing</div>
           </>
         )}
 
@@ -337,6 +457,16 @@ function Spinner() {
 const styles: Record<string, React.CSSProperties> = {
   container: {
     width: '100%',
+  },
+  loadingBox: {
+    display: 'flex',
+    justifyContent: 'center',
+    padding: '40px 0',
+  },
+  statusRow: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 12,
   },
   dropzone: {
     border: '2px dashed',

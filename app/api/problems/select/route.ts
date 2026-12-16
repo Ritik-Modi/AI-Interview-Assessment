@@ -1,6 +1,6 @@
 import { requireUserId } from '@/app/src/lib/auth';
 import { selectProblems, selectProblemsFromResume } from '@/lib/services/problem-selector';
-import { getLatestResume } from '@/lib/db/repo/resumes';
+import { getLatestReadyResume } from '@/lib/db/repo/resumes';
 import type { ProblemDifficulty } from '@/lib/types/problem';
 
 export const runtime = 'nodejs';
@@ -32,7 +32,7 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     if (useResume) {
-      const resume = await getLatestResume(userId);
+      const resume = await getLatestReadyResume(userId);
 
       if (resume?.skills && resume.skills.length > 0) {
         const problems = await selectProblemsFromResume(

@@ -6,6 +6,7 @@
 // and the UI reads these names.
 
 import { index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { resumeStatus } from './enums';
 
 export const users = pgTable('users', {
   id: text('id').primaryKey(),
@@ -29,6 +30,14 @@ export const resumes = pgTable(
     parsed_text: text('parsed_text'),
     summary: text('summary'),
     skills: text('skills').array(),
+    // Analysis runs in the background after upload (see processResume).
+    // 'processing' → 'ready' or 'failed'. `error` is a user-facing message.
+    status: resumeStatus('status').notNull().default('processing'),
+    error: text('error'),
+    // Set whenever status changes, so a run that died mid-way can be spotted.
+    status_updated_at: timestamp('status_updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('idx_resumes_user').on(t.user_id)],

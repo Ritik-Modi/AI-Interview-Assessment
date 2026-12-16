@@ -7,8 +7,28 @@ import { resumes, type NewResume, type Resume } from '../schema';
 import { isUuid } from './ids';
 
 export type ResumePatch = Partial<
-  Pick<NewResume, 'file_name' | 'parsed_text' | 'summary' | 'skills' | 'r2_key'>
+  Pick<
+    NewResume,
+    'file_name' | 'parsed_text' | 'summary' | 'skills' | 'r2_key' | 'status' | 'error'
+  >
 >;
+
+/** A run still 'processing' after this long has died (timeout or crash). */
+export const RESUME_PROCESSING_TIMEOUT_MS = 5 * 60 * 1000;
+
+/**
+ * Treats a 'processing' row whose run outlived the timeout as failed, so the
+ * UI stops waiting and offers a retry. Pure; doesn't write to the DB.
+ */
+export function withStaleCheck(row: Resume, now = Date.now()): Resume {
+  if (
+    row.status === 'processing' &&
+    now - row.status_updated_at.getTime() > RESUME_PROCESSING_TIMEOUT_MS
+  ) {
+    return { ...row, status: 'failed', error: 'Analysis took too long. Please retry.' };
+  }
+  return row;
+}
 
 export async function createResume(input: NewResume): Promise<Resume> {
   const [row] = await getDb().insert(resumes).values(input).returning();
@@ -45,6 +65,17 @@ export async function getLatestResume(userId: string): Promise<Resume | null> {
   return row ?? null;
 }
 
+/** The newest resume whose analysis finished; what interviews and problem picks use. */
+export async function getLatestReadyResume(userId: string): Promise<Resume | null> {
+  const [row] = await getDb()
+    .select()
+    .from(resumes)
+    .where(and(eq(resumes.user_id, userId), eq(resumes.status, 'ready')))
+    .orderBy(desc(resumes.created_at))
+    .limit(1);
+  return row ?? null;
+}
+
 export async function updateResume(
   userId: string,
   id: string,
@@ -53,7 +84,7 @@ export async function updateResume(
   if (!isUuid(id)) return null;
   const [row] = await getDb()
     .update(resumes)
-    .set(patch)
+    .set(patch.status ? { ...patch, status_updated_at: new Date() } : patch)
     .where(and(eq(resumes.id, id), eq(resumes.user_id, userId)))
     .returning();
   return row ?? null;

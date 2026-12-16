@@ -1,16 +1,21 @@
 // =====================================================================
-// POST /api/resumes/parse — Parse an uploaded PDF and save to DB.
+// POST /api/resumes/parse — Save an uploaded PDF and analyse it in the background.
 //
 // Called after the browser finishes uploading to R2 via the presigned URL.
-// Downloads the PDF, extracts text, summarizes with LLM, and persists.
-// Returns the full resume row.
+// Saves the resume row as 'processing' and answers right away (202), so the
+// user sees their resume at once. Text extraction + LLM summary run after the
+// response (next/server `after`); the client polls GET /api/resumes/[id].
 // =====================================================================
 
+import { after } from 'next/server';
 import { requireUserId } from '@/app/src/lib/auth';
 import { createResume } from '@/lib/db/repo/resumes';
-import { parseResume } from '@/app/src/lib/services/resume-parser';
+import { processResume } from '@/app/src/lib/services/resume-parser';
+import { resumeForClient } from '@/app/src/lib/resume-response';
 
 export const runtime = 'nodejs';
+// Background analysis runs inside this function's lifetime on Vercel.
+export const maxDuration = 120;
 
 export async function POST(req: Request): Promise<Response> {
   try {
@@ -28,32 +33,22 @@ export async function POST(req: Request): Promise<Response> {
       return Response.json({ error: 'Forbidden: key does not belong to user' }, { status: 403 });
     }
 
-    // Parse: extract text + LLM summarization
-    const { parsed_text, summary, skills } = await parseResume(r2Key);
-
-    // Persist to DB
     const resume = await createResume({
       user_id: userId,
       r2_key: r2Key,
       file_name: fileName ?? null,
-      parsed_text,
-      summary,
-      skills,
+      status: 'processing',
     });
 
-    return Response.json({ resume }, { status: 201 });
+    after(() => processResume(userId, resume.id));
+
+    return Response.json({ resume: await resumeForClient(resume) }, { status: 202 });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     if (message.includes('Unauthorized')) {
       return Response.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    if (message.includes('empty or could not be parsed')) {
-      return Response.json(
-        { error: 'Could not extract text from PDF. Please upload a valid resume.' },
-        { status: 422 },
-      );
-    }
     console.error('[/api/resumes/parse] Error:', message);
-    return Response.json({ error: 'Failed to parse resume' }, { status: 500 });
+    return Response.json({ error: 'Failed to save resume' }, { status: 500 });
   }
 }

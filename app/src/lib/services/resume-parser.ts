@@ -18,6 +18,7 @@ import { generateText, Output } from 'ai';
 import { z } from 'zod';
 import { modelFor } from '@/lib/ai/models';
 import { downloadFile } from '@/app/src/lib/storage/r2';
+import { getResume, updateResume } from '@/lib/db/repo/resumes';
 
 export type ParsedResume = {
   parsed_text: string;
@@ -80,10 +81,41 @@ export async function parseResume(r2Key: string): Promise<ParsedResume> {
   const parsed_text = await extractText(r2Key);
 
   if (!parsed_text || parsed_text.length < 50) {
-    throw new Error('PDF appears empty or could not be parsed');
+    throw new Error(EMPTY_PDF);
   }
 
   const { summary, skills } = await summarizeResume(parsed_text);
 
   return { parsed_text, summary, skills };
+}
+
+const EMPTY_PDF = 'PDF appears empty or could not be parsed';
+
+/**
+ * Background job: analyses a saved resume row and records the outcome on it.
+ * Never throws; failures end as status 'failed' with a message the user sees.
+ */
+export async function processResume(userId: string, resumeId: string): Promise<void> {
+  const resume = await getResume(userId, resumeId);
+  if (!resume) return; // deleted meanwhile
+
+  try {
+    const { parsed_text, summary, skills } = await parseResume(resume.r2_key);
+    await updateResume(userId, resumeId, {
+      parsed_text,
+      summary,
+      skills,
+      status: 'ready',
+      error: null,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error('[processResume] failed', resumeId, message);
+    await updateResume(userId, resumeId, {
+      status: 'failed',
+      error: message.includes(EMPTY_PDF)
+        ? "We couldn't read any text in this PDF. Upload a text-based PDF, not a scan."
+        : 'Analysis failed. Please retry.',
+    }).catch((e) => console.error('[processResume] could not record failure', resumeId, e));
+  }
 }

@@ -1,6 +1,6 @@
 import { requireUserId } from '@/app/src/lib/auth';
 import { getInterview, getTranscript, insertTranscriptTurn } from '@/lib/db/repo/interviews';
-import { getLatestResume, getResume } from '@/lib/db/repo/resumes';
+import { getLatestReadyResume, getResume } from '@/lib/db/repo/resumes';
 import {
   buildGreetingMessages,
   streamInterviewResponse,
@@ -64,7 +64,7 @@ export async function POST(
     // Use the resume chosen for this interview if it belongs to the user,
     // otherwise the user's latest resume.
     let resume = interview.resume_id ? await getResume(userId, interview.resume_id) : null;
-    resume ??= await getLatestResume(userId);
+    resume ??= await getLatestReadyResume(userId);
 
     const config = {
       type: interview.type,

@@ -6,6 +6,7 @@
 import { requireUserId } from '@/app/src/lib/auth';
 import { deleteResume, getResume, listResumes } from '@/lib/db/repo/resumes';
 import { deleteFile } from '@/app/src/lib/storage/r2';
+import { resumeForClient } from '@/app/src/lib/resume-response';
 
 export const runtime = 'nodejs';
 
@@ -13,7 +14,7 @@ export async function GET(): Promise<Response> {
   try {
     const userId = await requireUserId();
     const resumes = await listResumes(userId);
-    return Response.json({ resumes });
+    return Response.json({ resumes: await Promise.all(resumes.map(resumeForClient)) });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     if (message.includes('Unauthorized')) {
