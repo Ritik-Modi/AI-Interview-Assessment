@@ -7,10 +7,22 @@ const isPublicRoute = createRouteMatcher([
   '/api/webhooks(.*)', // webhooks authenticate via signature, not Clerk session
 ])
 
+const isApiRoute = createRouteMatcher(['/api(.*)', '/trpc(.*)'])
+
 export default clerkMiddleware(async (auth, req) => {
-  if (!isPublicRoute(req)) {
-    await auth.protect()
+  if (isPublicRoute(req)) return
+
+  // auth.protect() answers signed-out API calls with the HTML 404 page, which
+  // clients then fail to parse as JSON. Give API callers a JSON 401 instead.
+  if (isApiRoute(req)) {
+    const { userId } = await auth()
+    if (!userId) {
+      return Response.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+    return
   }
+
+  await auth.protect()
 })
 
 export const config = {

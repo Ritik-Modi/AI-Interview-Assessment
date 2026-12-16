@@ -12,7 +12,19 @@
 // =====================================================================
 
 import { useState, useCallback, useRef } from 'react';
+import { useAuth } from '@clerk/nextjs';
 import type { Resume } from '@/lib/db/schema';
+
+/** Reads an error message from a failed response, even if the body is HTML. */
+async function errorFrom(res: Response, fallback: string): Promise<string> {
+  if (res.status === 401) return 'Your session expired. Refresh the page and try again.';
+  try {
+    const data = (await res.json()) as { error?: string };
+    return data.error || fallback;
+  } catch {
+    return `${fallback} (HTTP ${res.status})`;
+  }
+}
 
 /** A resume row as the API returns it (JSON turns dates into ISO strings). */
 type ResumeJson = Omit<Resume, 'created_at'> & { created_at: string };
@@ -30,6 +42,26 @@ export function ResumeUpload({ onComplete, existingResume }: Props) {
   const [resume, setResume] = useState<ResumeJson | null>(existingResume ?? null);
   const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const { getToken } = useAuth();
+
+  /**
+   * Calls our API with a fresh Clerk token. The session cookie lives ~60s,
+   * and a slow R2 upload can outlast it, so don't rely on the cookie alone.
+   */
+  const apiPost = useCallback(
+    async (url: string, body: unknown) => {
+      const token = await getToken();
+      return fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+    },
+    [getToken],
+  );
 
   const handleFile = useCallback(
     async (file: File) => {
@@ -48,19 +80,14 @@ export function ResumeUpload({ onComplete, existingResume }: Props) {
       try {
         // Step 1: Get presigned upload URL
         setState('uploading');
-        const uploadRes = await fetch('/api/resumes/upload', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            fileName: file.name,
-            fileSize: file.size,
-            contentType: file.type,
-          }),
+        const uploadRes = await apiPost('/api/resumes/upload', {
+          fileName: file.name,
+          fileSize: file.size,
+          contentType: file.type,
         });
 
         if (!uploadRes.ok) {
-          const data = await uploadRes.json();
-          throw new Error(data.error || 'Failed to get upload URL');
+          throw new Error(await errorFrom(uploadRes, 'Failed to get upload URL'));
         }
 
         const { uploadUrl, r2Key, fileName } = await uploadRes.json();
@@ -78,15 +105,10 @@ export function ResumeUpload({ onComplete, existingResume }: Props) {
 
         // Step 3: Parse (extract text + LLM summarization)
         setState('parsing');
-        const parseRes = await fetch('/api/resumes/parse', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ r2Key, fileName }),
-        });
+        const parseRes = await apiPost('/api/resumes/parse', { r2Key, fileName });
 
         if (!parseRes.ok) {
-          const data = await parseRes.json();
-          throw new Error(data.error || 'Failed to parse resume');
+          throw new Error(await errorFrom(parseRes, 'Failed to parse resume'));
         }
 
         const { resume: parsedResume } = await parseRes.json();
@@ -98,7 +120,7 @@ export function ResumeUpload({ onComplete, existingResume }: Props) {
         setError(err instanceof Error ? err.message : 'Something went wrong');
       }
     },
-    [onComplete],
+    [onComplete, apiPost],
   );
 
   const handleDrop = useCallback(
