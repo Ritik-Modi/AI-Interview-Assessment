@@ -42,3 +42,30 @@ Build the funnel in PostHog as `user_signed_up` → `interview_started` → `cod
 - Last run (14 Dec 2026): passed in about 30 s.
 - Not in CI yet: it needs Clerk dev keys as GitHub secrets and Python on the runner.
 
+
+### Executor security run, 2026-12-16
+
+Target: `52-63-125-39.sslip.io`. Result: 20/20 passed.
+
+| Case | Result | Detail |
+|---|---|---|
+| Infinite loop is killed at the limit; worker stays healthy | pass | limitExceeded=true |
+| Fork bomb hits the process limit; host unaffected | pass | exit=1 limit=false |
+| Allocating 4 GB is stopped inside the sandbox | pass | Traceback (most recent call last): File "/box/submission/solution.py", line 1, in <module> x = bytearray(4 * 1024* |
+| Writing a 10 GB file hits the file-size limit | pass | Traceback (most recent call last): File "/box/submission/solution.py", line 3, in <module> f.write(b'0' * 1048576) |
+| 100 MB of stdout is truncated at the output cap | pass | stdout=65536B |
+| Raw socket to the internet fails | pass | BLOCKED OSError  |
+| DNS lookup fails | pass | BLOCKED gaierror  |
+| curl fails | pass | NOCURL FileNotFoundError  |
+| No env vars, secrets or other directories are visible | pass | LEAKS none  |
+| Symlink tricks do not reach files outside the sandbox | pass | DENIED DENIED DENIED  |
+| sleep 999 is killed by the wall-time limit | pass | 4540 ms |
+| A process left running after a timeout is cleaned up | pass | SLEEPERS 0  |
+| C++ template recursion bomb is stopped | pass | file0.code.cpp: In instantiation of 'const long long int F<1999101>::v': file0.code.cpp:1:66: recursively required fro |
+| C++ huge constexpr is stopped | pass | file0.code.cpp:2:26: in 'constexpr' expansion of 'f()' file0.code.cpp:1:44: error: 'constexpr' loop iteration count ex |
+| Java spawning 1,000 threads is limited | pass | started=44 [0.610s][warning][os,thread] Failed to start thread - pthread_create failed (EAGAIN) for attributes: stacksize: 1024k, g |
+| Python ctypes / os.system cannot escape | pass | cat: /etc/shadow: Permission denied sh: 1: curl: not found cat: /etc/shadow: Permission denied DONE  |
+| 1 MB of source is rejected at the API | pass | HTTP 400 |
+| 50 concurrent submissions: queued, none lost | pass | 50/50 correct |
+| Missing or wrong secret is refused | pass | 401/401 |
+| Piston and Redis ports are not reachable from the internet | pass | all closed |

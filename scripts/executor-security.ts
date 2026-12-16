@@ -154,14 +154,19 @@ const cases: Case[] = [
     name: 'secrets',
     title: 'No env vars, secrets or other directories are visible',
     check: async () => {
-      const code = `import os
+      const code = `import os, re
 leaks = []
+# Piston sets PISTON_LANGUAGE (the language name, e.g. "python") on every job. It's not a secret.
+ALLOWED = {"PISTON_LANGUAGE"}
 env = dict(os.environ)
 for k in env:
+    if k in ALLOWED:
+        continue
     if any(m in k for m in ("EXECUTOR", "REDIS", "PISTON", "SECRET", "TOKEN", "KEY")):
         leaks.append("env:" + k)
 try:
     data = open("/proc/self/environ", "rb").read()
+    data = re.sub(rb"(^|\\x00)PISTON_LANGUAGE=[^\\x00]*", b"", data)
     for m in (b"EXECUTOR", b"REDIS", b"PISTON"):
         if m in data:
             leaks.append("proc-environ:" + m.decode())

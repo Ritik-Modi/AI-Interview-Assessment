@@ -44,6 +44,11 @@ add-on. With it, port 443 is public and `EXECUTOR_SECRET` is the only gate, so k
 characters and rotate it if it leaks. If you buy Static IPs, pass those CIDRs instead and 443 is
 closed to everyone else.
 
+On AWS with a home IP that changes (Jio), run lockdown with `ADMIN_CIDR=0.0.0.0/0` and limit SSH in
+the security group instead (22 from your IP only, 443 from anywhere, nothing else). When SSH times
+out, set the 22 rule to **My IP** again. Without a domain, `<ip with dashes>.sslip.io` works as
+`EXECUTOR_DOMAIN` (the current VM uses `52-63-125-39.sslip.io`).
+
 ## Why it is safe
 
 - Piston runs each job in `isolate` (namespaces and cgroups) with networking disabled, inside a privileged Docker container. The container is the disposable part: the VM holds nothing else of value.
@@ -68,5 +73,5 @@ Between rebuilds, `unattended-upgrades` applies security patches. Re-pull the Pi
 - Logs: `journalctl -u executor -f`. The service logs errors only and never code or stdin.
 - Health: `curl https://<domain>/healthz` returns `{"ok":true}`.
 - A full queue answers 429 (default 200 waiting). The app shows "Code runner is unavailable right now".
-- Verify the Piston limit overrides took effect: `curl -s localhost:2000/api/v2/runtimes` on the VM, then run the security suite. If a Python submission with many tests fails with a Piston 400 about `run_timeout`, the `max_run_timeout` override was not applied.
+- Verify the Piston limit overrides took effect: `curl -s localhost:2000/api/v2/runtimes` on the VM, then run the security suite. If a Python submission with many tests fails with a Piston 400 about `run_timeout`, the `run_timeout` override was not applied. An unknown key in `PISTON_LIMIT_OVERRIDES` makes Piston exit on start with "Failed to parse the overrides" (`docker logs piston_api`).
 - Local development without the VM: run Piston yourself and set `PISTON_URL`, or `pnpm tsx executor/dev/fake-piston.ts` (python and javascript, **not a sandbox**) plus `pnpm executor:dev` to try the service.

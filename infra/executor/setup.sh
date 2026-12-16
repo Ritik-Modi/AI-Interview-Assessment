@@ -27,7 +27,7 @@ apt-get install -y nodejs
 curl -fsSL https://get.docker.com | sh
 
 # --- Caddy ---
-curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --batch --yes --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
 curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
 apt-get update
 apt-get install -y caddy
@@ -41,15 +41,20 @@ systemctl restart redis-server
 
 # --- Piston ---
 # Limits Piston enforces for every job. Keep these in step with lib/executor/protocol.ts:
-#  - max_run_timeout: a Python/JS submission runs ALL its tests in one job (up to 100 x 3 s + slack).
+#  - run_timeout / run_cpu_time: a Python/JS submission runs ALL its tests in one job (up to
+#    100 x 3 s + slack), so both caps must cover the whole batch. The harness enforces the 3 s per
+#    test. A request may ask for less than these caps, never more. Valid keys are in Piston's
+#    src/config.js (checked 16 Dec 2026): max_process_count, max_open_files, max_file_size,
+#    compile_memory_limit, run_memory_limit, compile_timeout, run_timeout, compile_cpu_time,
+#    run_cpu_time, output_max_size. An unknown key makes Piston exit on start.
 #  - output_max_size: the harness prints one JSON line with every test's result.
 #  - max_process_count / max_file_size / memory: per job, enforced by isolate.
 mkdir -p /opt/piston
 OVERRIDES='{
-  "python":     {"max_run_timeout": 320000, "output_max_size": 8000000, "max_process_count": 64, "max_file_size": 10000000},
-  "javascript": {"max_run_timeout": 320000, "output_max_size": 8000000, "max_process_count": 64, "max_file_size": 10000000},
-  "java":       {"max_run_timeout": 10000,  "output_max_size": 200000,  "max_process_count": 64, "max_file_size": 10000000},
-  "c++":        {"max_run_timeout": 10000,  "output_max_size": 200000,  "max_process_count": 64, "max_file_size": 10000000}
+  "python":     {"run_timeout": 320000, "run_cpu_time": 320000, "output_max_size": 8000000, "max_process_count": 64, "max_file_size": 10000000},
+  "javascript": {"run_timeout": 320000, "run_cpu_time": 320000, "output_max_size": 8000000, "max_process_count": 64, "max_file_size": 10000000},
+  "java":       {"run_timeout": 10000,  "run_cpu_time": 10000,  "output_max_size": 200000,  "max_process_count": 64, "max_file_size": 10000000},
+  "c++":        {"run_timeout": 10000,  "run_cpu_time": 10000,  "output_max_size": 200000,  "max_process_count": 64, "max_file_size": 10000000}
 }'
 docker rm -f piston_api 2>/dev/null || true
 docker run --privileged -d --restart unless-stopped --name piston_api \
@@ -61,7 +66,8 @@ docker run --privileged -d --restart unless-stopped --name piston_api \
   ghcr.io/engineer-man/piston
 
 echo "waiting for Piston..."
-for _ in $(seq 1 60); do curl -fs http://127.0.0.1:2000/api/v2/runtimes >/dev/null && break; sleep 2; done
+for _ in $(seq 1 60); do curl -fs -m 5 http://127.0.0.1:2000/api/v2/runtimes >/dev/null && break; sleep 2; done
+curl -fs -m 5 http://127.0.0.1:2000/api/v2/runtimes >/dev/null || { echo "Piston did not start:" >&2; docker logs --tail 20 piston_api >&2; exit 1; }
 
 # Install the newest version of each language package.
 for pkg in python node gcc java; do

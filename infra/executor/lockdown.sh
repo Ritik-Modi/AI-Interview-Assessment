@@ -37,6 +37,9 @@ reset
 # ---- INPUT ----
 iptables -A INPUT -i lo -j ACCEPT
 iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+# Containers never open connections to the host (replies to the host's own calls are allowed above).
+iptables -A INPUT -i docker0 -j DROP
+iptables -A INPUT -i br+ -j DROP
 iptables -A INPUT -p tcp --dport 22 -s "$ADMIN_CIDR" -j ACCEPT
 if [ "$APP_CIDRS" = "any" ]; then
   iptables -A INPUT -p tcp --dport 443 -j ACCEPT
@@ -48,6 +51,11 @@ iptables -P INPUT DROP
 
 # ---- OUTPUT ----
 iptables -A OUTPUT -o lo -j ACCEPT
+# Host -> containers. The executor's 127.0.0.1:2000 is DNATed to Piston's container address
+# on docker0, so without this the service can't reach Piston. Containers still can't get out:
+# INTERNAL-DROP below and the INPUT policy cover the other direction.
+iptables -A OUTPUT -o docker0 -j ACCEPT
+iptables -A OUTPUT -o br+ -j ACCEPT
 iptables -A OUTPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 iptables -A OUTPUT -m owner --uid-owner caddy -p tcp -m multiport --dports 80,443 -j ACCEPT
 for u in systemd-resolve; do
