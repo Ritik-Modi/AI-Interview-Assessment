@@ -1,4 +1,11 @@
-@import "tailwindcss";
+/* Layer order: Clerk sits below Tailwind components/utilities so appearance.elements classes apply. */
+@layer theme, base, clerk, components, utilities;
+@import 'tailwindcss';
+@import 'tw-animate-css';
+/*
+  ---break---
+*/
+@custom-variant dark (&:is(.dark *));
 
 /*
   Design system tokens are loaded via styles.css (@import in layout.tsx).
@@ -6,16 +13,169 @@
   No @theme block needed — our DS defines all variables on :root.
 */
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+/* In @layer base so Tailwind utilities (p-4, m-2) can override it. Unlayered rules beat
+   every layered utility in Tailwind 4, which zeroed all padding. */
+@layer base {
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    border-color: var(--border, currentColor);
+    outline-color: color-mix(in oklab, var(--ring, currentColor) 50%, transparent);
+  }
 }
 
 body {
-  background: var(--bg);
+  background-color: var(--pl-paper);
+  background-image: radial-gradient(var(--pl-dot) 1.1px, transparent 1.2px);
+  background-size: 22px 22px;
   color: var(--foreground);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+/*
+  ---break---
+*/
+@theme inline {
+  --animate-marquee: marquee var(--duration) infinite linear;
+  --animate-marquee-vertical: marquee-vertical var(--duration) linear infinite;
+  --animate-shimmer-slide: shimmer-slide var(--speed) ease-in-out infinite alternate;
+  --animate-spin-around: spin-around calc(var(--speed) * 2) infinite linear;
+  --animate-shiny-text: shiny-text 8s infinite;
+  @keyframes marquee {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(calc(-100% - var(--gap)));
+    }
+  }
+  @keyframes marquee-vertical {
+    from {
+      transform: translateY(0);
+    }
+    to {
+      transform: translateY(calc(-100% - var(--gap)));
+    }
+  }
+  @keyframes shimmer-slide {
+    to {
+      transform: translate(calc(100cqw - 100%), 0);
+    }
+  }
+  @keyframes spin-around {
+    0% {
+      transform: translateZ(0) rotate(0);
+    }
+    15%,
+    35% {
+      transform: translateZ(0) rotate(90deg);
+    }
+    65%,
+    85% {
+      transform: translateZ(0) rotate(270deg);
+    }
+    100% {
+      transform: translateZ(0) rotate(360deg);
+    }
+  }
+  @keyframes shiny-text {
+    0%,
+    90%,
+    100% {
+      background-position: calc(-100% - var(--shiny-width)) 0;
+    }
+    30%,
+    60% {
+      background-position: calc(100% + var(--shiny-width)) 0;
+    }
+  }
+}
+/* shadcn/ui + Paper Lab token mapping. Values live in app/src/styles/tokens/colors.css. */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 6px);
+  --radius-2xl: calc(var(--radius) + 10px);
+
+  /* Paper Lab brand colours: bg-brand-pink, bg-brand-pink-soft, ... */
+  --color-paper: var(--pl-paper);
+  --color-ink: var(--pl-ink);
+  --color-ink-2: var(--pl-ink-2);
+  --color-ink-3: var(--pl-ink-3);
+  --color-line: var(--pl-line);
+  --color-brand-yellow: var(--pl-yellow);
+  --color-brand-yellow-soft: var(--pl-yellow-soft);
+  --color-brand-pink: var(--pl-pink);
+  --color-brand-pink-soft: var(--pl-pink-soft);
+  --color-brand-blue: var(--pl-blue);
+  --color-brand-blue-soft: var(--pl-blue-soft);
+  --color-brand-violet: var(--pl-violet);
+  --color-brand-violet-soft: var(--pl-violet-soft);
+  --color-brand-lime: var(--pl-lime);
+  --color-brand-lime-soft: var(--pl-lime-soft);
+  --color-brand-orange: var(--pl-orange);
+  --color-brand-orange-soft: var(--pl-orange-soft);
+  --color-brand-teal: var(--pl-teal);
+  --color-brand-teal-soft: var(--pl-teal-soft);
+  --color-pass: var(--pl-pass);
+  --color-warn: var(--pl-warn);
+  --color-fail: var(--pl-fail);
+  --font-display: var(--font-bricolage), var(--font-sans), sans-serif;
+  --shadow-soft: 0 1px 2px rgb(31 28 24 / 0.06), 0 8px 24px rgb(31 28 24 / 0.06);
+  --shadow-pop: 3px 3px 0 var(--pl-ink);
+  --shadow-pop-sm: 2px 2px 0 var(--pl-ink);
+}
+
+::selection {
+  background: var(--pl-yellow);
+  color: var(--pl-ink);
+}
+
+/* Yellow highlighter on a word or two in a heading */
+.hl {
+  background: var(--pl-yellow);
+  border-radius: 0.2em;
+  padding: 0 0.15em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+/* Pink marker underline */
+.hl-pink {
+  background: linear-gradient(transparent 62%, var(--pl-pink) 62% 90%, transparent 90%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

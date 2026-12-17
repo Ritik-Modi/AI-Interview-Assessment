@@ -1,504 +1,479 @@
-'use client'
+'use client';
 
-import { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
-import { useUser, UserButton } from '@clerk/nextjs'
-import { Logo } from '@/app/src/components/ds/brand/Logo'
-import { Card } from '@/app/src/components/ds/core/Card'
-import { Button } from '@/app/src/components/ds/core/Button'
-import { StatCard } from '@/app/src/components/ds/data/StatCard'
-import { ScoreBadge } from '@/app/src/components/ds/data/ScoreBadge'
-import { Pill } from '@/app/src/components/ds/data/Pill'
-import { Badge } from '@/app/src/components/ds/core/Badge'
-import { ResumeUpload } from '@/app/src/components/resume/ResumeUpload'
+import Link from 'next/link';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useUser } from '@clerk/nextjs';
+import {
+  ArrowRight,
+  ChartLineUp,
+  CheckCircle,
+  Code,
+  Microphone,
+  Target,
+  Trophy,
+  type Icon,
+} from '@phosphor-icons/react';
+import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 
-/* ─── Icons (inline SVGs matching the design system) ─── */
-const MicIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
-    <path d="M19 10v1a7 7 0 0 1-14 0v-1" />
-    <path d="M12 18v4" />
-  </svg>
-)
-
-const CodeIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="m16 18 6-6-6-6M8 6l-6 6 6 6" />
-  </svg>
-)
-
-const ClockIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <path d="M12 6v6l4 2" />
-  </svg>
-)
+import { Badge } from '@/app/src/components/ui/badge';
+import { BorderBeam } from '@/app/src/components/ui/border-beam';
+import { Button } from '@/app/src/components/ui/button';
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from '@/app/src/components/ui/chart';
+import { Skeleton } from '@/app/src/components/ui/skeleton';
+import { AppShell } from '@/app/src/components/app/app-shell';
+import { IconTile, PageHeader, ScorePill, StatCard } from '@/app/src/components/app/bits';
+import { HoverLift, Reveal, Stagger, StaggerItem } from '@/app/src/components/app/motion';
+import { ResumeUpload } from '@/app/src/components/resume/ResumeUpload';
 
 interface InterviewRow {
-  id: string
-  type: 'technical_screen' | 'coding'
-  role: string
-  status: 'in_progress' | 'completed' | 'abandoned'
-  score: number | null
-  started_at: string
-  ended_at: string | null
-  created_at: string
+  id: string;
+  type: 'technical_screen' | 'coding';
+  role: string;
+  status: 'in_progress' | 'completed' | 'abandoned';
+  score: number | null;
+  started_at: string;
+  ended_at: string | null;
+  created_at: string;
 }
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  })
+const VOICE_ROLES = ['Software Engineer', 'Frontend', 'Backend', 'Full-Stack', 'AI Engineer'];
+
+const chartConfig = { score: { label: 'Score', color: 'var(--pl-blue)' } } satisfies ChartConfig;
+
+function shortDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
-function typeLabel(t: string): string {
-  return t === 'coding' ? 'Coding' : 'Tech screen'
+function rowDate(iso: string): string {
+  const d = new Date(iso);
+  return `${shortDate(iso)}, ${d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`;
 }
 
-function typeIcon(t: string): string {
-  return t === 'coding' ? 'code' : 'mic'
+function minutes(row: InterviewRow): number | null {
+  if (!row.ended_at) return null;
+  const ms = new Date(row.ended_at).getTime() - new Date(row.started_at).getTime();
+  return ms > 0 ? Math.max(1, Math.round(ms / 60000)) : null;
+}
+
+// Today's date is read on the client only, so the server render can't disagree with it.
+const noSubscribe = () => () => {};
+function useToday(): string | null {
+  return useSyncExternalStore(
+    noSubscribe,
+    () =>
+      new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }),
+    () => null,
+  );
 }
 
 export default function DashboardPage() {
-  const router = useRouter()
-  const { user } = useUser()
+  const { user } = useUser();
+  const today = useToday();
 
-  const [interviews, setInterviews] = useState<InterviewRow[]>([])
-  const [loading, setLoading] = useState(true)
+  const [interviews, setInterviews] = useState<InterviewRow[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function load() {
       try {
-        const res = await fetch('/api/interviews')
+        const res = await fetch('/api/interviews');
         if (res.ok) {
-          const data = await res.json()
-          setInterviews(data.interviews)
+          const data = await res.json();
+          setInterviews(data.interviews);
         }
       } catch {
         // silent — falls back to empty
       } finally {
-        setLoading(false)
+        setLoading(false);
       }
     }
-    load()
-  }, [])
+    load();
+  }, []);
 
-  const recentInterviews = interviews.slice(0, 5)
-  const completedInterviews = interviews.filter((i) => i.status === 'completed')
-  const scores = completedInterviews
-    .map((i) => i.score)
-    .filter((s): s is number => s !== null)
-  const avgScore = scores.length > 0
-    ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1)
-    : '—'
-  const bestScore = scores.length > 0 ? Math.max(...scores).toString() : '—'
+  const recentInterviews = interviews.slice(0, 5);
+  const completedInterviews = interviews.filter((i) => i.status === 'completed');
+  const scored = completedInterviews.filter(
+    (i): i is InterviewRow & { score: number } => i.score !== null,
+  );
+  const scores = scored.map((i) => i.score);
+  const avgScore = scores.length > 0 ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
+  const bestScore = scores.length > 0 ? Math.max(...scores) : null;
+  // The API lists newest first; scored[0] is the latest scored round.
+  const lastScore = scored[0]?.score ?? null;
 
-  const STATS = [
-    { label: 'Total interviews', value: String(interviews.length), trend: `${completedInterviews.length} completed` },
-    { label: 'Average score', value: avgScore, trend: `${scores.length} scored` },
-    { label: 'Best score', value: bestScore, trend: scores.length > 0 ? 'out of 100' : '—' },
-    { label: 'Credits left', value: '3', trend: 'Free plan' },
-  ]
+  // Oldest → newest, last 12 scored rounds.
+  const trend = useMemo(
+    () =>
+      interviews
+        .filter((i) => i.status === 'completed' && i.score !== null)
+        .slice(0, 12)
+        .reverse()
+        .map((i) => ({ label: shortDate(i.created_at), score: i.score as number })),
+    [interviews],
+  );
+
+  const firstName = user?.firstName;
+  const nextRound = interviews.length + 1;
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg)', position: 'relative' }}>
-      {/* Ambient page glow */}
-      <div
-        aria-hidden="true"
-        style={{
-          position: 'fixed',
-          inset: 0,
-          zIndex: 0,
-          pointerEvents: 'none',
-          background: 'var(--page-glow)',
-        }}
+    <AppShell crumb="Home">
+      <PageHeader
+        eyebrow={today ?? '\u00a0'}
+        title={
+          <>
+            {firstName ? `Hey ${firstName}, ready` : 'Ready'} for{' '}
+            {loading ? (
+              'your next round'
+            ) : interviews.length === 0 ? (
+              <span className="hl">your first round</span>
+            ) : (
+              <span className="hl">round {nextRound}</span>
+            )}
+            ?
+          </>
+        }
+        sub={
+          lastScore !== null
+            ? `Pick a round below. Your last score was ${lastScore}${
+                lastScore === bestScore && scores.length > 1 ? ', your best yet' : ''
+              }.`
+            : 'Pick a round below. Add your resume first so the questions are about your projects.'
+        }
       />
 
-      {/* ─── Top Nav ─── */}
-      <nav
-        style={{
-          position: 'relative',
-          zIndex: 10,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '14px 24px',
-          borderBottom: '1px solid var(--stroke-soft)',
-        }}
-      >
-        <Logo size={28} />
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <UserButton
-              appearance={{
-                elements: { avatarBox: { width: 32, height: 32 } },
-              }}
+      {/* Start a round */}
+      <Stagger className="mt-8 grid gap-4 md:grid-cols-2" delay={0.05}>
+        <StaggerItem>
+          <HoverLift className="relative h-full overflow-hidden rounded-3xl border bg-card p-6 shadow-soft">
+            <div
+              className="absolute -top-10 -right-10 size-44 rounded-full bg-brand-blue-soft"
+              aria-hidden
             />
-            <div style={{ lineHeight: 1.3 }}>
-              <div style={{ fontSize: 13, fontWeight: 'var(--fw-medium)', color: 'var(--foreground)' }}>
-                {user?.fullName || 'Ritik Modi'}
+            <div className="relative">
+              <div className="flex flex-wrap items-center gap-3">
+                <IconTile icon={Microphone} tint="bg-brand-blue-soft" size="lg" />
+                <Badge variant="blue">≈ 30 min · no coding</Badge>
               </div>
-              <div style={{ fontSize: 11.5, color: 'var(--muted-foreground)' }}>Free plan</div>
+              <h2 className="mt-4 font-display text-2xl font-bold">Voice interview</h2>
+              <p className="mt-1 text-ink-2">
+                An AI interviewer asks about your resume and projects, then follows up like a real
+                panel.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {VOICE_ROLES.map((r) => (
+                  <Link
+                    key={r}
+                    href="/interview"
+                    className="rounded-full border bg-card px-3 py-1 text-sm font-medium transition hover:-translate-y-0.5 hover:border-ink"
+                  >
+                    {r}
+                  </Link>
+                ))}
+              </div>
+              <Button asChild variant="pop" size="lg" className="mt-6">
+                <Link href="/interview">
+                  Start voice interview <ArrowRight weight="bold" />
+                </Link>
+              </Button>
             </div>
-          </div>
-        </div>
-      </nav>
-
-      {/* ─── Main Content ─── */}
-      <main
-        style={{
-          position: 'relative',
-          zIndex: 2,
-          maxWidth: 1040,
-          margin: '0 auto',
-          padding: '32px 24px',
-        }}
-      >
-        {/* Page title */}
-        <div style={{ marginBottom: 8, display: 'flex', alignItems: 'center', gap: 12 }}>
-          <h1
-            style={{
-              fontSize: 'var(--fs-h1)',
-              fontWeight: 'var(--fw-bold)',
-              letterSpacing: 'var(--tracking-snug)',
-              color: 'var(--foreground)',
-            }}
-          >
-            AI-powered Mock Interviews
-          </h1>
-          <Badge tone="success" style={{ fontSize: 12, padding: '3px 10px' }}>New</Badge>
-        </div>
-        <p
-          style={{
-            fontSize: 'var(--fs-body)',
-            color: 'var(--muted-foreground)',
-            marginBottom: 24,
-          }}
-        >
-          Ace your next job interview by practicing with AI-powered mock interviews.
-        </p>
-
-        {/* ─── Stats Grid ─── */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(4, 1fr)',
-            gap: 'var(--space-4)',
-            marginBottom: 'var(--space-5)',
-          }}
-        >
-          {STATS.map((stat) => (
-            <StatCard
-              key={stat.label}
-              label={stat.label}
-              value={stat.value}
-              trend={stat.trend}
+            <BorderBeam
+              size={120}
+              duration={8}
+              colorFrom="var(--pl-blue)"
+              colorTo="var(--pl-pink)"
             />
-          ))}
-        </div>
+          </HoverLift>
+        </StaggerItem>
+        <StaggerItem>
+          <HoverLift className="relative h-full overflow-hidden rounded-3xl border bg-card p-6 shadow-soft">
+            <div
+              className="absolute -top-10 -right-10 size-44 rounded-full bg-brand-pink-soft"
+              aria-hidden
+            />
+            <div className="relative">
+              <div className="flex flex-wrap items-center gap-3">
+                <IconTile icon={Code} tint="bg-brand-pink-soft" size="lg" />
+                <Badge variant="pink">≈ 45 min · 1–2 problems</Badge>
+              </div>
+              <h2 className="mt-4 font-display text-2xl font-bold">Coding round</h2>
+              <p className="mt-1 text-ink-2">
+                Solve DSA problems in C++, Java, Python or JavaScript while the AI asks you to
+                explain your approach.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2 text-sm text-ink-2">
+                {['Hidden tests', 'Hints when stuck', 'Time & space review'].map((t) => (
+                  <span key={t} className="rounded-full bg-secondary px-3 py-1">
+                    {t}
+                  </span>
+                ))}
+              </div>
+              <Button asChild size="lg" className="mt-6">
+                <Link href="/coding">
+                  Start coding round <ArrowRight weight="bold" />
+                </Link>
+              </Button>
+            </div>
+          </HoverLift>
+        </StaggerItem>
+      </Stagger>
 
-        {/* ─── Resume Upload ─── */}
-        <Card padding={22} style={{ marginBottom: 'var(--space-5)' }}>
-          <h3
-            style={{
-              fontSize: 'var(--fs-h3)',
-              fontWeight: 'var(--fw-semibold)',
-              color: 'var(--foreground)',
-              marginBottom: 4,
-            }}
-          >
-            Your resume
-          </h3>
-          <p
-            style={{
-              fontSize: 'var(--fs-sm)',
-              color: 'var(--muted-foreground)',
-              marginBottom: 16,
-              lineHeight: 'var(--lh-normal)',
-            }}
-          >
-            Upload your resume so the AI interviewer can personalize questions to your background.
+      {/* Stats */}
+      <Stagger className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4" delay={0.2}>
+        <StaggerItem className="h-full">
+          <Stat
+            loading={loading}
+            label="Total interviews"
+            value={interviews.length}
+            icon={ChartLineUp}
+            tint="bg-brand-violet-soft"
+          />
+        </StaggerItem>
+        <StaggerItem className="h-full">
+          <Stat
+            loading={loading}
+            label="Average score"
+            value={avgScore}
+            decimals={avgScore !== null && !Number.isInteger(avgScore) ? 1 : 0}
+            suffix="/100"
+            icon={Target}
+            tint="bg-brand-blue-soft"
+            hint={`${scores.length} scored`}
+          />
+        </StaggerItem>
+        <StaggerItem className="h-full">
+          <Stat
+            loading={loading}
+            label="Best score"
+            value={bestScore}
+            suffix="/100"
+            icon={Trophy}
+            tint="bg-brand-lime-soft"
+          />
+        </StaggerItem>
+        <StaggerItem className="h-full">
+          <Stat
+            loading={loading}
+            label="Completed"
+            value={completedInterviews.length}
+            icon={CheckCircle}
+            tint="bg-brand-yellow-soft"
+            hint={interviews.length > 0 ? `of ${interviews.length} started` : undefined}
+          />
+        </StaggerItem>
+      </Stagger>
+
+      <div className="mt-6 grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+        {/* Score trend */}
+        <Reveal
+          delay={0.3}
+          className="flex min-w-0 flex-col rounded-3xl border bg-card p-5 shadow-soft"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-display text-lg font-bold">Score trend</h3>
+            {trend.length >= 2 && <TrendBadge first={trend[0]} last={trend[trend.length - 1]} />}
+          </div>
+          {loading ? (
+            <Skeleton className="mt-4 h-52 w-full rounded-2xl lg:h-auto lg:min-h-52 lg:flex-1" />
+          ) : trend.length >= 2 ? (
+            <ChartContainer
+              config={chartConfig}
+              className="mt-4 aspect-auto h-52 w-full lg:h-auto lg:min-h-52 lg:flex-1"
+            >
+              <AreaChart data={trend} margin={{ left: -20, right: 8, top: 8 }}>
+                <defs>
+                  <linearGradient id="fillScore" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="var(--pl-blue)" stopOpacity={0.35} />
+                    <stop offset="100%" stopColor="var(--pl-blue)" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={12} />
+                <YAxis domain={[0, 100]} tickLine={false} axisLine={false} fontSize={12} />
+                <ChartTooltip content={<ChartTooltipContent />} />
+                <Area
+                  dataKey="score"
+                  type="monotone"
+                  stroke="var(--pl-blue)"
+                  strokeWidth={2.5}
+                  fill="url(#fillScore)"
+                  dot={{ r: 3, fill: '#fff', strokeWidth: 2 }}
+                />
+              </AreaChart>
+            </ChartContainer>
+          ) : (
+            <div className="mt-4 flex h-52 flex-col items-center justify-center rounded-2xl border border-dashed border-input bg-secondary/40 px-6 text-center lg:h-auto lg:min-h-52 lg:flex-1">
+              <IconTile icon={ChartLineUp} tint="bg-brand-blue-soft" />
+              <p className="mt-3 font-semibold">
+                {trend.length === 1 ? 'One score in. One more to go.' : 'Your trend starts here'}
+              </p>
+              <p className="mt-1 max-w-xs text-sm text-ink-2">
+                Finish two scored rounds and this chart shows how your score moves.
+              </p>
+            </div>
+          )}
+        </Reveal>
+
+        {/* Resume */}
+        <Reveal delay={0.35} className="min-w-0 rounded-3xl border bg-card p-5 shadow-soft">
+          <h3 className="font-display text-lg font-bold">Your resume</h3>
+          <p className="mt-1 mb-4 text-sm text-ink-2">
+            The interviewer reads it to ask about your own projects.
           </p>
           <ResumeUpload />
-        </Card>
+        </Reveal>
+      </div>
 
-        {/* ─── Session Types ─── */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: 'var(--space-4)',
-            marginBottom: 'var(--space-5)',
-          }}
-        >
-          {/* Technical Screen */}
-          <Card padding={22}>
-            <div
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 'var(--radius)',
-                background: 'var(--glass-3)',
-                border: '1px solid var(--stroke-soft)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                marginBottom: 16,
-              }}
-            >
-              <MicIcon />
-            </div>
-            <h3
-              style={{
-                fontSize: 'var(--fs-h3)',
-                fontWeight: 'var(--fw-semibold)',
-                color: 'var(--foreground)',
-                marginBottom: 6,
-              }}
-            >
-              Technical screen
-            </h3>
-            <p
-              style={{
-                fontSize: 'var(--fs-sm)',
-                color: 'var(--muted-foreground)',
-                lineHeight: 'var(--lh-normal)',
-                marginBottom: 12,
-              }}
-            >
-              Voice-only Q&A on fundamentals, your background, and role fit — no coding required.
-            </p>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                fontSize: 12,
-                color: 'var(--muted-foreground)',
-                marginBottom: 14,
-              }}
-            >
-              <ClockIcon />
-              <span>≈ 30 min · no coding</span>
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-              <Pill>Software Engineer</Pill>
-              <Pill>Frontend</Pill>
-              <Pill>Backend</Pill>
-              <Pill>AI Engineer</Pill>
-            </div>
-            <Button variant="glass" size="sm" onClick={() => router.push('/interview')}>
-              Start session
-            </Button>
-          </Card>
-
-          {/* Coding Interview */}
-          <Card padding={22}>
-            <div
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 'var(--radius)',
-                background: 'var(--glass-3)',
-                border: '1px solid var(--stroke-soft)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                marginBottom: 16,
-              }}
-            >
-              <CodeIcon />
-            </div>
-            <h3
-              style={{
-                fontSize: 'var(--fs-h3)',
-                fontWeight: 'var(--fw-semibold)',
-                color: 'var(--foreground)',
-                marginBottom: 6,
-              }}
-            >
-              Coding interview
-            </h3>
-            <p
-              style={{
-                fontSize: 'var(--fs-sm)',
-                color: 'var(--muted-foreground)',
-                lineHeight: 'var(--lh-normal)',
-                marginBottom: 12,
-              }}
-            >
-              Live problem-solving with voice hints and a split-screen editor that scores your approach.
-            </p>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                fontSize: 12,
-                color: 'var(--muted-foreground)',
-                marginBottom: 14,
-              }}
-            >
-              <ClockIcon />
-              <span>≈ 45 min · 1–2 problems</span>
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-              <Pill>Frontend</Pill>
-              <Pill>Backend</Pill>
-              <Pill>Full-Stack</Pill>
-            </div>
-            <Button variant="glass" size="sm" onClick={() => router.push('/coding')}>
-              Start session
-            </Button>
-          </Card>
+      {/* Recent */}
+      <Reveal delay={0.4} className="mt-6 rounded-3xl border bg-card shadow-soft">
+        <div className="flex items-center justify-between gap-2 p-5 pb-2">
+          <div>
+            <h3 className="font-display text-lg font-bold">Recent interviews</h3>
+            {!loading && recentInterviews.length > 0 && (
+              <p className="text-sm text-ink-3">
+                Your last {recentInterviews.length} session
+                {recentInterviews.length !== 1 ? 's' : ''}
+              </p>
+            )}
+          </div>
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/history">
+              View all <ArrowRight />
+            </Link>
+          </Button>
         </div>
+        {loading ? (
+          <ul aria-busy="true">
+            {[0, 1, 2].map((i) => (
+              <li key={i} className="flex items-center gap-3 border-t px-5 py-3">
+                <Skeleton className="size-8 rounded-lg" />
+                <div className="flex-1">
+                  <Skeleton className="h-4 w-1/2" />
+                  <Skeleton className="mt-1.5 h-3 w-1/3" />
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : recentInterviews.length === 0 ? (
+          <div className="border-t px-5 py-10 text-center">
+            <p className="font-semibold">No interviews yet</p>
+            <p className="mt-1 text-sm text-ink-2">
+              Start one above! Your scores will show up here.
+            </p>
+          </div>
+        ) : (
+          <ul>
+            {recentInterviews.map((row) => (
+              <RecentRow key={row.id} row={row} />
+            ))}
+          </ul>
+        )}
+      </Reveal>
+    </AppShell>
+  );
+}
 
-        {/* ─── Recent Interviews Table ─── */}
-        <Card padding={0}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '16px 20px 14px',
-            }}
-          >
-            <div>
-              <div
-                style={{
-                  fontWeight: 'var(--fw-semibold)',
-                  fontSize: 'var(--fs-h3)',
-                  color: 'var(--foreground)',
-                }}
-              >
-                Recent interviews
-              </div>
-              <div
-                style={{
-                  fontSize: 'var(--fs-sm)',
-                  color: 'var(--muted-foreground)',
-                  marginTop: 2,
-                }}
-              >
-                {loading ? 'Loading…' : `Your last ${recentInterviews.length} session${recentInterviews.length !== 1 ? 's' : ''}`}
-              </div>
+function Stat({
+  loading,
+  label,
+  value,
+  ...rest
+}: {
+  loading: boolean;
+  label: string;
+  value: number | null;
+  suffix?: string;
+  icon: Icon;
+  tint: string;
+  hint?: string;
+  decimals?: number;
+}) {
+  if (loading || value === null) {
+    return (
+      <div className="h-full rounded-2xl border bg-card p-4 shadow-soft">
+        <div className="flex items-center justify-between text-sm text-ink-3">
+          {label}
+          <IconTile icon={rest.icon} tint={rest.tint} size="sm" />
+        </div>
+        {loading ? (
+          <Skeleton className="mt-3 h-9 w-16 rounded-lg" />
+        ) : (
+          <>
+            <div className="mt-2 font-display text-4xl font-extrabold tracking-tight text-ink-3">
+              —
             </div>
-            <Button variant="ghost" size="sm" onClick={() => router.push('/history')}>
-              View all
-            </Button>
-          </div>
+            <div className="mt-1 text-xs text-ink-3">No scores yet</div>
+          </>
+        )}
+      </div>
+    );
+  }
+  return <StatCard label={label} value={value} {...rest} />;
+}
 
-          {/* Table */}
-          <div style={{ overflowX: 'auto' }}>
-            <table
-              style={{
-                width: '100%',
-                borderCollapse: 'collapse',
-                fontSize: 'var(--fs-body)',
-              }}
-            >
-              <thead>
-                <tr>
-                  {['Type', 'Role', 'Date', 'Score', ''].map((col) => (
-                    <th
-                      key={col}
-                      style={{
-                        textAlign: 'left',
-                        fontWeight: 'var(--fw-medium)',
-                        color: 'var(--muted-foreground)',
-                        padding: '10px 20px',
-                        borderBottom: '1px solid var(--stroke-soft)',
-                        fontSize: 'var(--fs-xs)',
-                      }}
-                    >
-                      {col}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan={5} style={{ padding: '24px 20px', textAlign: 'center', color: 'var(--muted-foreground)' }}>
-                      Loading…
-                    </td>
-                  </tr>
-                ) : recentInterviews.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} style={{ padding: '24px 20px', textAlign: 'center', color: 'var(--muted-foreground)' }}>
-                      No interviews yet. Start one above!
-                    </td>
-                  </tr>
-                ) : (
-                  recentInterviews.map((row, i) => (
-                    <tr
-                      key={row.id}
-                      style={{ transition: 'background var(--dur-fast)' }}
-                      onMouseEnter={(e) =>
-                        (e.currentTarget.style.background = 'var(--glass-2)')
-                      }
-                      onMouseLeave={(e) =>
-                        (e.currentTarget.style.background = 'transparent')
-                      }
-                    >
-                      <td style={{ padding: '12px 20px', borderBottom: i < recentInterviews.length - 1 ? '1px solid var(--stroke-soft)' : 'none' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 'var(--fw-medium)' }}>
-                          <span
-                            style={{
-                              width: 30,
-                              height: 30,
-                              borderRadius: 7,
-                              background: 'var(--glass-3)',
-                              border: '1px solid var(--stroke-soft)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                            }}
-                          >
-                            {typeIcon(row.type) === 'code' ? <CodeIcon /> : <MicIcon />}
-                          </span>
-                          {typeLabel(row.type)}
-                        </div>
-                      </td>
-                      <td style={{ padding: '12px 20px', color: 'var(--muted-foreground)', borderBottom: i < recentInterviews.length - 1 ? '1px solid var(--stroke-soft)' : 'none' }}>
-                        {row.role}
-                      </td>
-                      <td style={{ padding: '12px 20px', color: 'var(--muted-foreground)', borderBottom: i < recentInterviews.length - 1 ? '1px solid var(--stroke-soft)' : 'none' }}>
-                        {formatDate(row.created_at)}
-                      </td>
-                      <td style={{ padding: '12px 20px', borderBottom: i < recentInterviews.length - 1 ? '1px solid var(--stroke-soft)' : 'none' }}>
-                        {row.score !== null ? (
-                          <ScoreBadge score={row.score} />
-                        ) : (
-                          <span style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>
-                            {row.status === 'in_progress' ? 'In progress' : '—'}
-                          </span>
-                        )}
-                      </td>
-                      <td style={{ padding: '12px 20px', textAlign: 'right', borderBottom: i < recentInterviews.length - 1 ? '1px solid var(--stroke-soft)' : 'none' }}>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            if (row.status === 'completed') {
-                              router.push(`/interview/${row.id}/feedback`)
-                            }
-                          }}
-                          disabled={row.status !== 'completed'}
-                        >
-                          {row.status === 'completed' ? 'View feedback' : 'View'}
-                        </Button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      </main>
-    </div>
-  )
+function TrendBadge({
+  first,
+  last,
+}: {
+  first: { label: string; score: number };
+  last: { label: string; score: number };
+}) {
+  const diff = last.score - first.score;
+  const variant = diff > 0 ? 'lime' : diff < 0 ? 'pink' : 'outline';
+  const text = diff === 0 ? 'Same' : `${diff > 0 ? '+' : ''}${diff}`;
+  return (
+    <Badge variant={variant}>
+      {text} since {first.label}
+    </Badge>
+  );
+}
+
+function RecentRow({ row }: { row: InterviewRow }) {
+  const coding = row.type === 'coding';
+  const mins = minutes(row);
+  const completed = row.status === 'completed';
+  const feedbackHref = `/interview/${row.id}/feedback`;
+  return (
+    <li className="relative flex items-center gap-3 border-t px-5 py-3 transition hover:bg-secondary/50">
+      <IconTile
+        icon={coding ? Code : Microphone}
+        tint={coding ? 'bg-brand-pink-soft' : 'bg-brand-blue-soft'}
+        size="sm"
+      />
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm font-semibold">
+          {completed ? (
+            // On phones the button is hidden; the row title links to the report instead.
+            <Link href={feedbackHref} className="after:absolute after:inset-0 sm:after:hidden">
+              {row.role} · {coding ? 'Coding round' : 'Tech screen'}
+            </Link>
+          ) : (
+            <>
+              {row.role} · {coding ? 'Coding round' : 'Tech screen'}
+            </>
+          )}
+        </div>
+        <div className="text-xs text-ink-3">
+          {rowDate(row.created_at)}
+          {mins !== null && ` · ${mins} min`}
+        </div>
+      </div>
+      {row.status === 'in_progress' ? (
+        <Badge variant="yellow">In progress</Badge>
+      ) : row.status === 'abandoned' ? (
+        <Badge variant="outline">Left early</Badge>
+      ) : (
+        <ScorePill score={row.score} />
+      )}
+      {completed && (
+        <Button asChild variant="outline" size="sm" className="max-sm:hidden">
+          <Link href={feedbackHref}>View feedback</Link>
+        </Button>
+      )}
+    </li>
+  );
 }

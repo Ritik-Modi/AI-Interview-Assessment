@@ -1,66 +1,101 @@
 /* ============================================================
-   InterviewAI — Color tokens
-   A near-black shadcn base with restrained "dark glass" surfaces.
-   Surfaces are translucent white over the base, lit by faint glows.
+   InterviewAI — Color tokens: "Paper Lab" (light)
+   Warm paper canvas with a dot grid, ink text, one bright colour per
+   practice area. See docs/design-refs/DESIGN-DIRECTION.md.
+
+   Three layers, all on :root:
+   1. --pl-*        the palette
+   2. shadcn roles  (--background, --primary, ...) read by app/src/components/ui
+   3. legacy names  (--bg, --glass, --stroke, ...) kept so older DS pieces
+                    still render sensibly until they are removed
    ============================================================ */
 :root {
-  /* ---- Base / canvas ---- */
-  --bg: #09090b;               /* near-black shadcn canvas */
-  --bg-raise: #0e0e12;         /* very slightly raised opaque panel */
-  --bg-sunken: #060608;        /* code wells, inset areas */
+  /* ---- 1. Palette ---- */
+  --pl-paper: #faf8f3;
+  --pl-dot: #d8d2c4;
+  --pl-ink: #1f1c18;
+  --pl-ink-2: #4d4943;
+  --pl-ink-3: #8a857b;
+  --pl-line: #e6e1d6;
+  --pl-yellow: #ffd84d;
+  --pl-yellow-soft: #fff3c4;
+  --pl-pink: #ff7ac6;
+  --pl-pink-soft: #ffe3f3;
+  --pl-blue: #5b7cff;
+  --pl-blue-soft: #e3e9ff;
+  --pl-violet: #9b6bff;
+  --pl-violet-soft: #efe7ff;
+  --pl-lime: #b8f25a;
+  --pl-lime-soft: #effcd6;
+  --pl-orange: #ff8a3d;
+  --pl-orange-soft: #ffe9d9;
+  --pl-teal: #2ec4b6;
+  --pl-teal-soft: #d8f6f2;
+  --pl-pass: #16a34a;
+  --pl-warn: #d97706;
+  --pl-fail: #dc2626;
 
-  /* ---- Glass surfaces (translucent white over --bg) ---- */
-  --glass: rgba(255,255,255,.045);   /* default card fill */
-  --glass-2: rgba(255,255,255,.025); /* hover / secondary fill */
-  --glass-3: rgba(255,255,255,.07);  /* active / icon tile fill */
-  --glass-hover: rgba(255,255,255,.06);
+  /* ---- 2. shadcn/ui roles ---- */
+  --background: var(--pl-paper);
+  --foreground: var(--pl-ink);
+  --card: #ffffff;
+  --card-foreground: var(--pl-ink);
+  --popover: #ffffff;
+  --popover-foreground: var(--pl-ink);
+  --primary: var(--pl-ink);
+  --primary-foreground: #ffffff;
+  --secondary: #f3f0e8;
+  --secondary-foreground: var(--pl-ink);
+  --muted: #f3f0e8;
+  --muted-foreground: var(--pl-ink-2);
+  --accent: #f3f0e8;
+  --accent-foreground: var(--pl-ink);
+  --destructive: var(--pl-fail);
+  --border: var(--pl-line);
+  --input: #ddd7ca;
+  --ring: var(--pl-blue);
+  --chart-1: var(--pl-blue);
+  --chart-2: var(--pl-pink);
+  --chart-3: var(--pl-violet);
+  --chart-4: var(--pl-teal);
+  --chart-5: var(--pl-orange);
 
-  /* ---- Strokes / hairlines ---- */
-  --stroke: rgba(255,255,255,.12);       /* primary 1px border */
-  --stroke-soft: rgba(255,255,255,.07);  /* subtle divider / card edge */
-  --stroke-strong: rgba(255,255,255,.18);
-
-  /* ---- Foreground / text ---- */
-  --foreground: #fafafa;            /* hsl(0 0% 98%) — headings, primary text */
-  --muted-foreground: #a1a1aa;      /* hsl(240 5% 65%) — secondary text */
-  --subtle-foreground: #71717a;     /* hsl(240 4% 46%) — captions, meta */
-  --faint-foreground: #52525b;      /* line numbers, disabled */
-
-  /* ---- Primary (shadcn: near-white on dark) ---- */
-  --primary: #fafafa;
-  --primary-foreground: #18181b;
-  --primary-hover: #e7e7e9;
-
-  /* ---- Brand accents ---- */
-  --accent-blue: #3b82f6;
-  --accent-violet: #7c5cff;
-  --accent-cyan: #3ad0e0;
-  --accent-gradient: linear-gradient(140deg, #3b82f6, #7c5cff);   /* @kind color */ /* logo */
-  --orb-gradient: linear-gradient(135deg, #2f6fde, #3ad0e0);      /* @kind color */ /* AI voice orb */
-  --logo-glow: 0 4px 14px rgba(94,92,255,.45);
-
-  /* ---- Semantic ---- */
-  --success: #43cf80;              /* hsl(142 64% 56%) — high score, passing */
-  --success-bg: rgba(67,207,128,.15);
-  --success-stroke: rgba(67,207,128,.30);
-
-  --warning: #f6b03c;              /* hsl(38 92% 60%) — mid score */
-  --warning-bg: rgba(246,176,60,.15);
-  --warning-stroke: rgba(246,176,60,.30);
-
-  --danger: #e9685f;               /* end-call / destructive */
-  --danger-bg: rgba(233,104,95,.15);
-  --danger-stroke: rgba(233,104,95,.32);
-
-  --info: #5cc5e0;                 /* AI / voice activity accent */
-  --info-bg: rgba(92,197,224,.14);
-  --info-stroke: rgba(92,197,224,.30);
-
-  /* ---- Component aliases ---- */
-  --surface-card: var(--glass);
-  --surface-tile: var(--glass-3);
-  --text-body: var(--foreground);
-  --text-muted: var(--muted-foreground);
-  --border-card: var(--stroke-soft);
-  --border-control: var(--stroke);
+  /* ---- 3. Legacy names (older ds/ components) ---- */
+  --bg: var(--pl-paper);
+  --bg-raise: #ffffff;
+  --bg-sunken: #f3f0e8;
+  --glass: #ffffff;
+  --glass-2: #f7f4ee;
+  --glass-3: #f3f0e8;
+  --glass-hover: #f7f4ee;
+  --stroke: #ddd7ca;
+  --stroke-soft: var(--pl-line);
+  --stroke-strong: var(--pl-ink);
+  --subtle-foreground: var(--pl-ink-3);
+  --faint-foreground: #b3ada1;
+  --primary-hover: #36312b;
+  --accent-blue: var(--pl-blue);
+  --accent-violet: var(--pl-violet);
+  --accent-cyan: var(--pl-teal);
+  --accent-gradient: conic-gradient(var(--pl-yellow) 0 25%, var(--pl-pink) 0 50%, var(--pl-blue) 0 75%, var(--pl-lime) 0); /* @kind color */
+  --orb-gradient: linear-gradient(135deg, var(--pl-blue), var(--pl-violet)); /* @kind color */
+  --logo-glow: none;
+  --success: var(--pl-pass);
+  --success-bg: var(--pl-lime-soft);
+  --success-stroke: #cdeb94;
+  --warning: var(--pl-warn);
+  --warning-bg: var(--pl-yellow-soft);
+  --warning-stroke: #f5d76e;
+  --danger: var(--pl-fail);
+  --danger-bg: #fee2e2;
+  --danger-stroke: #fca5a5;
+  --info: var(--pl-blue);
+  --info-bg: var(--pl-blue-soft);
+  --info-stroke: #b9c7ff;
+  --surface-card: #ffffff;
+  --surface-tile: #f3f0e8;
+  --text-body: var(--pl-ink);
+  --text-muted: var(--pl-ink-2);
+  --border-card: var(--pl-line);
+  --border-control: #ddd7ca;
 }

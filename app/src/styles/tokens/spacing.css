@@ -3,7 +3,7 @@
    ============================================================ */
 :root {
   /* ---- Radii ---- */
-  --radius: 0.65rem;     /* ~10.4px — default card / button radius */
+  --radius: 14px;        /* default card radius (shadcn derives sm/md/lg/xl from it) */
   --radius-sm: 6px;      /* chips, code wells, inner tabs */
   --radius-lg: 14px;     /* large surfaces, icon tiles */
   --radius-xl: 18px;     /* hero / orb cards */
@@ -22,25 +22,22 @@
 
   /* ---- Shadows ---- */
   /* Signature glass shadow: top white seam + deep ambient drop */
-  --shadow-glass: 0 1px 0 rgba(255,255,255,.04), 0 12px 40px rgba(0,0,0,.5);
-  --shadow-sm: 0 1px 2px rgba(0,0,0,.4);
-  --shadow-pop: 0 8px 30px rgba(0,0,0,.55);
-  --shadow-glow: 0 4px 14px rgba(94,92,255,.45), inset 0 1px 0 rgba(255,255,255,.35);
+  --shadow-glass: 0 1px 2px rgba(31,28,24,.06), 0 8px 24px rgba(31,28,24,.06);
+  --shadow-sm: 0 1px 2px rgba(31,28,24,.08);
+  --shadow-pop: 3px 3px 0 #1f1c18;
+  --shadow-glow: 0 1px 2px rgba(31,28,24,.08);
 
   /* Inset top highlight applied to glass ::after seams */
-  --inset-highlight: inset 0 1px 0 rgba(255,255,255,.08); /* @kind shadow */
+  --inset-highlight: none; /* @kind shadow */
 
   /* ---- Glass effect ---- */
-  --glass-blur: blur(20px) saturate(150%); /* @kind other */
-  --glass-blur-sm: blur(8px) saturate(140%); /* @kind other */
+  --glass-blur: none; /* @kind other */
+  --glass-blur-sm: none; /* @kind other */
   /* diagonal sheen layered on glass surfaces */
-  --glass-sheen: linear-gradient(150deg, rgba(255,255,255,.07), rgba(255,255,255,0) 32%); /* @kind color */
+  --glass-sheen: none; /* @kind color */
 
   /* ---- Ambient page glow (apply to a fixed ::before on the canvas) ---- */
-  --page-glow:
-    radial-gradient(760px circle at 16% -4%, rgba(255,255,255,.07), transparent 56%),
-    radial-gradient(720px circle at 92% 6%, rgba(255,255,255,.05), transparent 56%),
-    radial-gradient(760px circle at 80% 104%, rgba(255,255,255,.04), transparent 56%); /* @kind color */
+  --page-glow: none; /* @kind color */
 
   /* ---- Motion ---- */
   --ease-out: cubic-bezier(.22,.61,.36,1); /* @kind other */

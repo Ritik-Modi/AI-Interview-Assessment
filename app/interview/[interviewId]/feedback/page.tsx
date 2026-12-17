@@ -1,394 +1,467 @@
-'use client'
+'use client';
 
-import { useState, useEffect } from 'react'
-import { useParams, useRouter } from 'next/navigation'
-import { Card } from '@/app/src/components/ds/core/Card'
-import { Button } from '@/app/src/components/ds/core/Button'
-import { Badge } from '@/app/src/components/ds/core/Badge'
-import { Pill } from '@/app/src/components/ds/data/Pill'
-import { Logo } from '@/app/src/components/ds/brand/Logo'
+import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { motion } from 'motion/react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarBlank,
+  Check,
+  CheckCircle,
+  Code,
+  Lightbulb,
+  Microphone,
+  Target,
+  WarningCircle,
+} from '@phosphor-icons/react';
+import { toast } from 'sonner';
 
-/* ─── Icons ─── */
-const CheckIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M20 6 9 17l-5-5" />
-  </svg>
-)
+import { AppShell } from '@/app/src/components/app/app-shell';
+import { EmptyState, IconTile, ScoreRing } from '@/app/src/components/app/bits';
+import { celebrate } from '@/app/src/components/app/celebrate';
+import { Reveal, Stagger, StaggerItem, spring } from '@/app/src/components/app/motion';
+import { VoiceOrb } from '@/app/src/components/app/voice-orb';
+import { Badge } from '@/app/src/components/ui/badge';
+import { Button } from '@/app/src/components/ui/button';
+import { Skeleton } from '@/app/src/components/ui/skeleton';
+import { cn } from '@/app/src/lib/utils';
+import { roleLabel } from '../../_parts/roles';
 
-const XIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M18 6 6 18M6 6l12 12" />
-  </svg>
-)
-
-const LightbulbIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M9 18h6M10 22h4" />
-    <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
-  </svg>
-)
-
-const ArrowLeftIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M19 12H5M12 19l-7-7 7-7" />
-  </svg>
-)
-
-/* ─── Score Ring ─── */
-function ScoreRing({ score }: { score: number }) {
-  const radius = 54
-  const circumference = 2 * Math.PI * radius
-  const offset = circumference - (score / 100) * circumference
-  const color =
-    score >= 75 ? 'var(--success)' : score >= 50 ? 'var(--warning)' : 'var(--danger)'
-
-  return (
-    <div style={{ position: 'relative', width: 140, height: 140 }}>
-      <svg width="140" height="140" viewBox="0 0 140 140">
-        <circle
-          cx="70" cy="70" r={radius}
-          fill="none"
-          stroke="var(--stroke-soft)"
-          strokeWidth="8"
-        />
-        <circle
-          cx="70" cy="70" r={radius}
-          fill="none"
-          stroke={color}
-          strokeWidth="8"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
-          transform="rotate(-90 70 70)"
-          style={{ transition: 'stroke-dashoffset 1s ease-out' }}
-        />
-      </svg>
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <span style={{ fontSize: 36, fontWeight: 'var(--fw-bold)', color }}>{score}</span>
-        <span style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>/ 100</span>
-      </div>
-    </div>
-  )
-}
-
-/* ─── Types ─── */
+/* ─── Types (shape of GET/POST /api/interviews/[id]/feedback and GET /api/interviews/[id]) ─── */
 type Feedback = {
-  id: string
-  interview_id: string
-  score: number | null
-  summary: string | null
-  strengths: string[] | null
-  weaknesses: string[] | null
-  weak_tags: string[]
-  suggestions: string[] | null
-  model: string | null
-  created_at: string
-}
+  id: string;
+  interview_id: string;
+  score: number | null;
+  summary: string | null;
+  strengths: string[] | null;
+  weaknesses: string[] | null;
+  weak_tags: string[];
+  suggestions: string[] | null;
+  model: string | null;
+  created_at: string;
+};
 
 type Interview = {
-  id: string
-  type: 'technical_screen' | 'coding'
-  role: string
-  started_at: string
-  ended_at: string | null
+  id: string;
+  type: 'technical_screen' | 'coding';
+  role: string;
+  started_at: string;
+  ended_at: string | null;
+};
+
+const ACRONYMS = new Set([
+  'db',
+  'api',
+  'sql',
+  'os',
+  'oop',
+  'dsa',
+  'js',
+  'llm',
+  'rag',
+  'css',
+  'html',
+]);
+/** 'db-indexing' → 'DB indexing'; mid-sentence: 'time-complexity' → 'time complexity' */
+function tagLabel(tag: string, capitalise = true) {
+  return tag
+    .split('-')
+    .filter(Boolean)
+    .map((w, i) =>
+      ACRONYMS.has(w)
+        ? w.toUpperCase()
+        : i === 0 && capitalise
+          ? w[0].toUpperCase() + w.slice(1)
+          : w,
+    )
+    .join(' ');
+}
+
+const TAG_TINT = ['teal', 'pink', 'violet', 'orange', 'blue'] as const;
+
+function verdict(score: number) {
+  if (score >= 75) return { label: 'Strong', cls: 'bg-brand-lime' };
+  if (score >= 50) return { label: 'Getting there', cls: 'bg-brand-yellow' };
+  return { label: 'Needs work', cls: 'bg-brand-pink' };
+}
+
+function dateLine(interview: Interview | null) {
+  if (!interview?.started_at) return null;
+  const start = new Date(interview.started_at);
+  const date = start.toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+  if (!interview.ended_at) return date;
+  const mins = Math.round((new Date(interview.ended_at).getTime() - start.getTime()) / 60000);
+  return mins > 0 ? `${date} · ${mins} min` : date;
 }
 
 export default function FeedbackPage() {
-  const params = useParams()
-  const router = useRouter()
-  const interviewId = params.interviewId as string
+  const params = useParams();
+  const interviewId = params.interviewId as string;
 
-  const [feedback, setFeedback] = useState<Feedback | null>(null)
-  const [interview, setInterview] = useState<Interview | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [generating, setGenerating] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [interview, setInterview] = useState<Interview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [generating, setGenerating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!interviewId) return
+    if (!interviewId) return;
 
     async function load() {
       try {
         // Fetch interview details
-        const intRes = await fetch(`/api/interviews/${interviewId}`)
+        const intRes = await fetch(`/api/interviews/${interviewId}`);
         if (intRes.ok) {
-          const intData = await intRes.json()
-          setInterview(intData.interview)
+          const intData = await intRes.json();
+          setInterview(intData.interview);
         }
 
         // Try to fetch existing feedback
-        const fbRes = await fetch(`/api/interviews/${interviewId}/feedback`)
+        const fbRes = await fetch(`/api/interviews/${interviewId}/feedback`);
         if (fbRes.ok) {
-          const fbData = await fbRes.json()
-          setFeedback(fbData.feedback)
+          const fbData = await fbRes.json();
+          setFeedback(fbData.feedback);
         } else if (fbRes.status === 404) {
           // No feedback yet — trigger generation
-          setGenerating(true)
+          setGenerating(true);
           const genRes = await fetch(`/api/interviews/${interviewId}/feedback`, {
             method: 'POST',
-          })
+          });
           if (genRes.ok) {
-            const genData = await genRes.json()
-            setFeedback(genData.feedback)
+            const genData = await genRes.json();
+            setFeedback(genData.feedback);
           } else {
-            const errData = await genRes.json().catch(() => ({ error: 'Generation failed' }))
-            setError(errData.error)
+            const errData = await genRes.json().catch(() => ({ error: 'Generation failed' }));
+            setError(errData.error);
           }
-          setGenerating(false)
+          setGenerating(false);
         } else {
-          setError('Failed to load feedback')
+          setError('Failed to load feedback');
         }
       } catch {
-        setError('Something went wrong')
+        setError('Something went wrong');
       } finally {
-        setLoading(false)
+        setLoading(false);
       }
     }
 
-    load()
-  }, [interviewId])
-
-  const scoreTone = feedback?.score != null
-    ? feedback.score >= 75 ? 'success' : feedback.score >= 50 ? 'warning' : 'danger'
-    : 'neutral'
-
-  const typeLabel = interview?.type === 'coding' ? 'Coding interview' : 'Technical screen'
-
-  if (loading || generating) {
-    return (
-      <div style={{ minHeight: '100vh', background: 'var(--bg)', position: 'relative' }}>
-        <div aria-hidden="true" style={{ position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none', background: 'var(--page-glow)' }} />
-        <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', gap: 16 }}>
-          <div style={{
-            width: 48, height: 48, borderRadius: '50%',
-            border: '3px solid var(--stroke-soft)',
-            borderTopColor: 'var(--info)',
-            animation: 'spin 0.8s linear infinite',
-          }} />
-          <p style={{ fontSize: 15, color: 'var(--muted-foreground)', fontWeight: 'var(--fw-medium)' }}>
-            {generating ? 'Generating your feedback report…' : 'Loading…'}
-          </p>
-          {generating && (
-            <p style={{ fontSize: 13, color: 'var(--muted-foreground)', maxWidth: 300, textAlign: 'center', lineHeight: 1.5 }}>
-              Our AI is analyzing your entire interview transcript to produce detailed, actionable feedback.
-            </p>
-          )}
-          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-        </div>
-      </div>
-    )
-  }
-
-  if (error || !feedback) {
-    return (
-      <div style={{ minHeight: '100vh', background: 'var(--bg)', position: 'relative' }}>
-        <div aria-hidden="true" style={{ position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none', background: 'var(--page-glow)' }} />
-        <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', gap: 16 }}>
-          <p style={{ fontSize: 15, color: 'var(--danger)', fontWeight: 'var(--fw-medium)' }}>
-            {error || 'Feedback not available'}
-          </p>
-          <Button variant="glass" size="sm" onClick={() => router.push('/dashboard')}>
-            Back to dashboard
-          </Button>
-        </div>
-      </div>
-    )
-  }
+    load();
+  }, [interviewId]);
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg)', position: 'relative' }}>
-      <div aria-hidden="true" style={{ position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none', background: 'var(--page-glow)' }} />
+    <AppShell crumb="Feedback report">
+      <Button asChild variant="ghost" size="sm" className="-ml-2">
+        <Link href="/dashboard">
+          <ArrowLeft weight="bold" /> Back to dashboard
+        </Link>
+      </Button>
 
-      {/* ─── Top Nav ─── */}
-      <nav style={{
-        position: 'relative', zIndex: 10,
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '14px 24px', borderBottom: '1px solid var(--stroke-soft)',
-      }}>
-        <Logo size={28} />
-        <Button variant="ghost" size="sm" onClick={() => router.push('/dashboard')}
-          icon={<ArrowLeftIcon />}>
-          Dashboard
-        </Button>
-      </nav>
-
-      {/* ─── Main Content ─── */}
-      <main style={{
-        position: 'relative', zIndex: 2,
-        maxWidth: 780, margin: '0 auto', padding: '32px 24px',
-      }}>
-        {/* Header */}
-        <div style={{ marginBottom: 28 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-            <h1 style={{
-              fontSize: 'var(--fs-h1)', fontWeight: 'var(--fw-bold)',
-              letterSpacing: 'var(--tracking-snug)', color: 'var(--foreground)',
-            }}>
-              Interview feedback
-            </h1>
-            <Badge tone={scoreTone}>{feedback.score}/100</Badge>
-          </div>
-          <p style={{ fontSize: 'var(--fs-body)', color: 'var(--muted-foreground)' }}>
-            {typeLabel} · {interview?.role || 'Unknown role'} · {
-              interview?.started_at
-                ? new Date(interview.started_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-                : ''
+      {loading || generating ? (
+        <PendingState generating={generating} />
+      ) : error || !feedback ? (
+        <div className="mt-6">
+          <EmptyState
+            icon={WarningCircle}
+            title={error ? 'No report for this interview' : 'Feedback not available'}
+            body={error || 'Feedback not available'}
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button asChild variant="pop">
+                  <Link href="/interview">Start another interview</Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href="/dashboard">Back to dashboard</Link>
+                </Button>
+              </div>
             }
-          </p>
+          />
         </div>
+      ) : (
+        <Report feedback={feedback} interview={interview} />
+      )}
+    </AppShell>
+  );
+}
 
-        {/* Score + Summary */}
-        <Card padding={24} style={{ marginBottom: 'var(--space-4)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 28 }}>
-            <ScoreRing score={feedback.score ?? 0} />
-            <div style={{ flex: 1 }}>
-              <h2 style={{
-                fontSize: 'var(--fs-h3)', fontWeight: 'var(--fw-semibold)',
-                color: 'var(--foreground)', marginBottom: 8,
-              }}>
-                Overall assessment
-              </h2>
-              <p style={{
-                fontSize: 'var(--fs-body)', color: 'var(--muted-foreground)',
-                lineHeight: 'var(--lh-normal)',
-              }}>
+function PendingState({ generating }: { generating: boolean }) {
+  return (
+    <div className="mt-3" role="status" aria-live="polite">
+      <div className="flex flex-col items-center gap-6 rounded-3xl border bg-card p-6 text-center shadow-soft sm:flex-row sm:p-8 sm:text-left">
+        <div className="w-28 shrink-0 sm:w-32">
+          <VoiceOrb state="thinking" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <h1 className="font-display text-2xl font-bold tracking-tight md:text-3xl">
+            {generating ? 'Generating your feedback report…' : 'Loading…'}
+          </h1>
+          {generating && (
+            <p className="mt-2 max-w-xl text-ink-2">
+              Our AI is analyzing your entire interview transcript to produce detailed, actionable
+              feedback. This usually takes under a minute.
+            </p>
+          )}
+        </div>
+      </div>
+      <div className="mt-6 grid gap-4 md:grid-cols-2">
+        <Skeleton className="h-44 rounded-3xl" />
+        <Skeleton className="h-44 rounded-3xl" />
+      </div>
+    </div>
+  );
+}
+
+function Report({ feedback, interview }: { feedback: Feedback; interview: Interview | null }) {
+  const score = feedback.score ?? 0;
+  const v = verdict(score);
+  const strengths = feedback.strengths ?? [];
+  const weaknesses = feedback.weaknesses ?? [];
+  const suggestions = feedback.suggestions ?? [];
+  const tags = feedback.weak_tags ?? [];
+  const typeLabel = interview?.type === 'coding' ? 'Coding interview' : 'Technical screen';
+  const when = dateLine(interview);
+
+  // Confetti once, only for a strong score.
+  const fired = useRef(false);
+  useEffect(() => {
+    if (fired.current || feedback.score == null || feedback.score < 75) return;
+    fired.current = true;
+    const id = window.setTimeout(celebrate, 900);
+    return () => window.clearTimeout(id);
+  }, [feedback.score]);
+
+  // Local-only checklist: ticks live in this tab and are not saved anywhere.
+  const [done, setDone] = useState<boolean[]>(() => suggestions.map(() => false));
+  function toggle(i: number) {
+    const next = !done[i];
+    setDone((d) => d.map((x, j) => (j === i ? next : x)));
+    if (next) toast.success('Nice, one step done', { description: suggestions[i] });
+  }
+  const doneCount = done.filter(Boolean).length;
+
+  return (
+    <>
+      {/* ─── Hero ─── */}
+      <Reveal className="relative mt-3 overflow-hidden rounded-3xl border bg-card p-5 shadow-soft sm:p-8">
+        <div
+          className="absolute -top-16 -right-16 size-56 rounded-full bg-brand-blue-soft"
+          aria-hidden
+        />
+        <div
+          className="absolute right-24 -bottom-20 size-40 rounded-full bg-brand-lime-soft max-sm:hidden"
+          aria-hidden
+        />
+        <div className="relative flex flex-col items-center gap-6 text-center sm:flex-row sm:items-center sm:gap-8 sm:text-left">
+          {feedback.score != null && <ScoreRing score={score} size={156} />}
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+              {feedback.score != null && (
+                <motion.span
+                  initial={{ scale: 0.6, rotate: -8, opacity: 0 }}
+                  animate={{ scale: 1, rotate: -3, opacity: 1 }}
+                  transition={{ ...spring, delay: 1 }}
+                  className={cn(
+                    'inline-block rounded-lg border-2 border-ink px-2.5 py-0.5 font-display text-sm font-bold shadow-pop-sm',
+                    v.cls,
+                  )}
+                >
+                  {v.label}
+                </motion.span>
+              )}
+              <Badge variant={interview?.type === 'coding' ? 'pink' : 'blue'}>
+                {interview?.type === 'coding' ? (
+                  <Code weight="fill" />
+                ) : (
+                  <Microphone weight="fill" />
+                )}{' '}
+                {typeLabel}
+              </Badge>
+            </div>
+            <h1 className="mt-3 font-display text-3xl font-bold tracking-tight md:text-4xl">
+              {interview ? roleLabel(interview.role) : 'Interview feedback'}
+            </h1>
+            {when && (
+              <div className="mt-1 flex items-center justify-center gap-1.5 text-sm text-ink-3 sm:justify-start">
+                <CalendarBlank weight="duotone" className="size-4" /> {when}
+              </div>
+            )}
+            {feedback.summary && (
+              <p className="mt-4 max-w-2xl text-left leading-relaxed text-ink-2">
                 {feedback.summary}
               </p>
-            </div>
+            )}
           </div>
-        </Card>
-
-        {/* Strengths & Weaknesses */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
-          {/* Strengths */}
-          <Card padding={22}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-              <div style={{
-                width: 28, height: 28, borderRadius: 7,
-                background: 'var(--success-bg)', border: '1px solid var(--success-stroke)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                color: 'var(--success)',
-              }}>
-                <CheckIcon />
-              </div>
-              <h3 style={{ fontSize: 'var(--fs-h3)', fontWeight: 'var(--fw-semibold)', color: 'var(--foreground)' }}>
-                Strengths
-              </h3>
-            </div>
-            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {feedback.strengths?.map((s, i) => (
-                <li key={i} style={{
-                  fontSize: 'var(--fs-sm)', color: 'var(--muted-foreground)',
-                  lineHeight: 'var(--lh-normal)',
-                  paddingLeft: 12, borderLeft: '2px solid var(--success-stroke)',
-                }}>
-                  {s}
-                </li>
-              ))}
-            </ul>
-          </Card>
-
-          {/* Weaknesses */}
-          <Card padding={22}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-              <div style={{
-                width: 28, height: 28, borderRadius: 7,
-                background: 'var(--danger-bg)', border: '1px solid var(--danger-stroke)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                color: 'var(--danger)',
-              }}>
-                <XIcon />
-              </div>
-              <h3 style={{ fontSize: 'var(--fs-h3)', fontWeight: 'var(--fw-semibold)', color: 'var(--foreground)' }}>
-                Areas to improve
-              </h3>
-            </div>
-            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {feedback.weaknesses?.map((w, i) => (
-                <li key={i} style={{
-                  fontSize: 'var(--fs-sm)', color: 'var(--muted-foreground)',
-                  lineHeight: 'var(--lh-normal)',
-                  paddingLeft: 12, borderLeft: '2px solid var(--danger-stroke)',
-                }}>
-                  {w}
-                </li>
-              ))}
-            </ul>
-          </Card>
         </div>
+      </Reveal>
 
-        {/* Weak Area Tags */}
-        {feedback.weak_tags.length > 0 && (
-          <Card padding={22} style={{ marginBottom: 'var(--space-4)' }}>
-            <h3 style={{
-              fontSize: 'var(--fs-h3)', fontWeight: 'var(--fw-semibold)',
-              color: 'var(--foreground)', marginBottom: 12,
-            }}>
-              Focus areas
-            </h3>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {feedback.weak_tags.map((tag) => (
-                <Pill key={tag}>{tag.replace(/-/g, ' ')}</Pill>
+      {/* ─── Strengths / weaknesses ─── */}
+      <div className="mt-6 grid gap-4 md:grid-cols-2">
+        <Reveal delay={0.15} className="rounded-3xl border bg-card p-5 shadow-soft sm:p-6">
+          <div className="flex items-center gap-3">
+            <IconTile icon={CheckCircle} tint="bg-brand-lime-soft" size="sm" />
+            <h2 className="font-display text-lg font-bold">What went well</h2>
+          </div>
+          {strengths.length === 0 ? (
+            <p className="mt-4 text-sm text-ink-3">No strengths were listed for this interview.</p>
+          ) : (
+            <Stagger className="mt-4 space-y-3" delay={0.3} gap={0.08}>
+              {strengths.map((s, i) => (
+                <StaggerItem
+                  key={i}
+                  className="flex gap-3 rounded-2xl bg-brand-lime-soft/70 p-3 text-sm"
+                >
+                  <CheckCircle weight="fill" className="mt-0.5 size-4 shrink-0 text-pass" />
+                  <span>{s}</span>
+                </StaggerItem>
               ))}
-            </div>
-          </Card>
-        )}
+            </Stagger>
+          )}
+        </Reveal>
+        <Reveal delay={0.2} className="rounded-3xl border bg-card p-5 shadow-soft sm:p-6">
+          <div className="flex items-center gap-3">
+            <IconTile icon={WarningCircle} tint="bg-brand-orange-soft" size="sm" />
+            <h2 className="font-display text-lg font-bold">What to improve</h2>
+          </div>
+          {weaknesses.length === 0 ? (
+            <p className="mt-4 text-sm text-ink-3">Nothing major to fix this time.</p>
+          ) : (
+            <Stagger className="mt-4 space-y-3" delay={0.4} gap={0.08}>
+              {weaknesses.map((w, i) => (
+                <StaggerItem
+                  key={i}
+                  className="flex gap-3 rounded-2xl bg-brand-orange-soft/70 p-3 text-sm"
+                >
+                  <WarningCircle weight="fill" className="mt-0.5 size-4 shrink-0 text-warn" />
+                  <span>{w}</span>
+                </StaggerItem>
+              ))}
+            </Stagger>
+          )}
+        </Reveal>
+      </div>
 
-        {/* Suggestions */}
-        {feedback.suggestions && feedback.suggestions.length > 0 && (
-          <Card padding={22} style={{ marginBottom: 'var(--space-5)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-              <div style={{
-                width: 28, height: 28, borderRadius: 7,
-                background: 'var(--info-bg)', border: '1px solid var(--info-stroke)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                color: 'var(--info)',
-              }}>
-                <LightbulbIcon />
+      {(tags.length > 0 || suggestions.length > 0) && (
+        <div className="mt-6 grid gap-4 lg:grid-cols-2">
+          {/* ─── Topics ─── */}
+          {tags.length > 0 && (
+            <Reveal
+              delay={0.25}
+              className="h-fit rounded-3xl border bg-card p-5 shadow-soft sm:p-6"
+            >
+              <div className="flex items-center gap-3">
+                <IconTile icon={Target} tint="bg-brand-pink-soft" size="sm" />
+                <div>
+                  <h2 className="font-display text-lg font-bold">Topics to work on</h2>
+                  <p className="text-sm text-ink-2">The areas where your answers were weakest.</p>
+                </div>
               </div>
-              <h3 style={{ fontSize: 'var(--fs-h3)', fontWeight: 'var(--fw-semibold)', color: 'var(--foreground)' }}>
-                Suggestions
-              </h3>
-            </div>
-            <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {feedback.suggestions.map((s, i) => (
-                <li key={i} style={{
-                  fontSize: 'var(--fs-sm)', color: 'var(--muted-foreground)',
-                  lineHeight: 'var(--lh-normal)',
-                }}>
-                  {s}
-                </li>
-              ))}
-            </ol>
-          </Card>
-        )}
+              <div className="mt-4 flex flex-wrap gap-2">
+                {tags.map((t, i) => (
+                  <Badge
+                    key={t}
+                    variant={TAG_TINT[i % TAG_TINT.length]}
+                    className="px-3 py-1 text-sm"
+                  >
+                    {tagLabel(t)}
+                  </Badge>
+                ))}
+              </div>
+            </Reveal>
+          )}
 
-        {/* Actions */}
-        <div style={{ display: 'flex', gap: 12 }}>
-          <Button variant="primary" size="md" onClick={() => router.push('/dashboard')}>
-            Back to dashboard
+          {/* ─── Suggestions ─── */}
+          {suggestions.length > 0 && (
+            <Reveal
+              delay={0.3}
+              className={cn(
+                'rounded-3xl border bg-card p-5 shadow-soft sm:p-6',
+                tags.length === 0 && 'lg:col-span-2',
+              )}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <IconTile icon={Lightbulb} tint="bg-brand-yellow-soft" size="sm" />
+                  <h2 className="font-display text-lg font-bold">Your next steps</h2>
+                </div>
+                <span className="shrink-0 pt-1 text-xs font-medium text-ink-3" aria-live="polite">
+                  {doneCount} of {done.length} done
+                </span>
+              </div>
+              <ul className="mt-4 space-y-2">
+                {suggestions.map((s, i) => (
+                  <li key={i}>
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={done[i]}
+                      onClick={() => toggle(i)}
+                      className={cn(
+                        'flex w-full items-start gap-3 rounded-2xl border p-3 text-left text-sm transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40',
+                        done[i]
+                          ? 'border-[#cdeb94] bg-brand-lime-soft'
+                          : 'hover:border-ink/30 hover:bg-secondary/50',
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'mt-px grid size-5 shrink-0 place-items-center rounded-md border-2 transition-colors',
+                          done[i] ? 'border-ink bg-brand-lime' : 'border-input bg-card',
+                        )}
+                        aria-hidden
+                      >
+                        {done[i] && (
+                          <motion.span
+                            initial={{ scale: 0, rotate: -20 }}
+                            animate={{ scale: 1, rotate: 0 }}
+                            transition={spring}
+                          >
+                            <Check weight="bold" className="size-3" />
+                          </motion.span>
+                        )}
+                      </span>
+                      <span className={cn('transition-colors', done[i] && 'text-ink-2')}>{s}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-xs text-ink-3">Ticks stay in this tab only.</p>
+            </Reveal>
+          )}
+        </div>
+      )}
+
+      {/* ─── Actions ─── */}
+      <Reveal
+        delay={0.4}
+        className="mt-6 flex flex-col gap-4 rounded-3xl border-2 border-ink bg-brand-yellow-soft p-5 sm:flex-row sm:items-center sm:p-6"
+      >
+        <div className="min-w-0 flex-1">
+          <h2 className="font-display text-xl font-bold">Turn this into practice</h2>
+          <p className="text-sm text-ink-2">
+            {tags.length > 0
+              ? `Work on ${tags
+                  .slice(0, 2)
+                  .map((t) => tagLabel(t, false))
+                  .join(' and ')} in a coding round, then try another interview.`
+              : 'Try a coding round or another interview while this is fresh.'}
+          </p>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <Button asChild variant="pop" size="lg">
+            <Link href="/coding">
+              Practise in a coding round <ArrowRight weight="bold" />
+            </Link>
           </Button>
-          <Button variant="glass" size="md" onClick={() => router.push('/interview')}>
-            Practice again
+          <Button asChild variant="outline" size="lg">
+            <Link href="/interview">Practice again</Link>
           </Button>
         </div>
-      </main>
-
-      {/* Responsive */}
-      <style>{`
-        @media (max-width: 640px) {
-          main > div:nth-child(3) { grid-template-columns: 1fr !important; }
-        }
-      `}</style>
-    </div>
-  )
+      </Reveal>
+    </>
+  );
 }

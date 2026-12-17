@@ -1,456 +1,422 @@
-'use client'
+'use client';
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { useUser, UserButton } from '@clerk/nextjs'
-import { Logo } from '@/app/src/components/ds/brand/Logo'
-import { Card } from '@/app/src/components/ds/core/Card'
-import { Button } from '@/app/src/components/ds/core/Button'
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { motion } from 'motion/react';
+import {
+  ArrowRight,
+  ChatsCircle,
+  Check,
+  CircleNotch,
+  Clock,
+  ClockCounterClockwise,
+  Lightning,
+  Microphone,
+  MicrophoneSlash,
+  Robot,
+  Target,
+  UserFocus,
+  type Icon,
+} from '@phosphor-icons/react';
+import { toast } from 'sonner';
 
-/* ─── Icons ─── */
-const ClockIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <path d="M12 6v6l4 2" />
-  </svg>
-)
+import { AppShell } from '@/app/src/components/app/app-shell';
+import { IconTile, PageHeader } from '@/app/src/components/app/bits';
+import { Reveal, Stagger, StaggerItem, spring } from '@/app/src/components/app/motion';
+import { ResumeUpload } from '@/app/src/components/resume/ResumeUpload';
+import { Badge } from '@/app/src/components/ui/badge';
+import { Button } from '@/app/src/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/app/src/components/ui/dialog';
+import { Skeleton } from '@/app/src/components/ui/skeleton';
+import { cn } from '@/app/src/lib/utils';
+import { MicCheck, type MicResult } from './_parts/mic-check';
+import { ROLES } from './_parts/roles';
 
-const PersonalizeIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="3" y="3" width="18" height="18" rx="2" />
-    <path d="M9 12h6M12 9v6" />
-  </svg>
-)
+type ResumeJson = NonNullable<React.ComponentProps<typeof ResumeUpload>['existingResume']>;
 
-const MicIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
-    <path d="M19 10v1a7 7 0 0 1-14 0v-1" />
-    <path d="M12 18v4" />
-  </svg>
-)
-
-const ChatIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-  </svg>
-)
-
-const CheckIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M20 6L9 17l-5-5" />
-  </svg>
-)
-
-const UserIcon = () => (
-  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="8" r="4" />
-    <path d="M6 20c0-3.3 2.7-6 6-6s6 2.7 6 6" />
-  </svg>
-)
-
-const MicLargeIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
-    <path d="M19 10v1a7 7 0 0 1-14 0v-1" />
-    <path d="M12 18v4" />
-  </svg>
-)
-
-const VideoIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="2" y="5" width="14" height="14" rx="2" />
-    <path d="m22 7-4 3v4l4 3V7z" />
-  </svg>
-)
-
-/* ─── Feature list items ─── */
-const FEATURES = [
+const FEATURES: { icon: Icon; tint: string; title: string; desc: string }[] = [
   {
-    icon: <PersonalizeIcon />,
+    icon: UserFocus,
+    tint: 'bg-brand-blue-soft',
     title: 'Personalized interviews for your job hunt',
     desc: 'Practice with pre-built interviewers for popular roles or create a custom interview by sharing a job description.',
   },
   {
-    icon: <MicIcon />,
+    icon: Microphone,
+    tint: 'bg-brand-violet-soft',
     title: 'A realistic, voice-based interview',
     desc: 'Build confidence by speaking naturally with an AI recruiter as you would in a real recruiter call.',
   },
   {
-    icon: <ChatIcon />,
+    icon: ChatsCircle,
+    tint: 'bg-brand-pink-soft',
     title: 'Work on behavioral & technical questions that matter',
     desc: 'Refine how you tell stories about your experiences and demonstrate technical thinking in a way interviewers expect.',
   },
   {
-    icon: <CheckIcon />,
+    icon: Target,
+    tint: 'bg-brand-lime-soft',
     title: 'Improve with clear, actionable feedback',
     desc: 'Build an action plan to improve with specific feedback on your clarity, confidence, and technical skills.',
   },
-]
+];
 
 export default function TechnicalScreenPage() {
-  const router = useRouter()
-  const { user } = useUser()
-  const [starting, setStarting] = useState(false)
+  const router = useRouter();
+  const [roleValue, setRoleValue] = useState(ROLES[0].value);
+  const [mic, setMic] = useState<MicResult>('idle');
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [starting, setStarting] = useState(false);
+  // undefined = still loading, null = no resume uploaded yet.
+  const [resume, setResume] = useState<ResumeJson | null | undefined>(undefined);
+  const role = ROLES.find((r) => r.value === roleValue) ?? ROLES[0];
+
+  // Load the latest resume once, then hand it to ResumeUpload so it doesn't fetch again.
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/resumes')
+      .then((res) => (res.ok ? res.json() : { resumes: [] }))
+      .then((data: { resumes?: ResumeJson[] }) => {
+        if (!cancelled) setResume(data.resumes?.[0] ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setResume(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function handleStart() {
-    setStarting(true)
+    if (starting) return;
+    setStarting(true);
     try {
       const res = await fetch('/api/interviews', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'technical_screen', role: 'swe' }),
-      })
-      if (!res.ok) throw new Error('Failed to create interview')
-      const { interview } = await res.json()
+        body: JSON.stringify({ type: 'technical_screen', role: role.value }),
+      });
+      if (!res.ok) throw new Error('Failed to create interview');
+      const { interview } = await res.json();
       router.push(
-        `/interview/session?type=technical_screen&role=swe&interviewId=${interview.id}`,
-      )
+        `/interview/session?type=technical_screen&role=${encodeURIComponent(role.value)}&interviewId=${interview.id}`,
+      );
     } catch {
-      setStarting(false)
+      setStarting(false);
+      toast.error('Could not start the interview', {
+        description: 'Please try again in a moment.',
+      });
     }
   }
 
+  const resumeReady = resume?.status === 'ready';
+  const checklist = [
+    { label: role.label, done: true },
+    {
+      label:
+        resume === undefined
+          ? 'Checking your resume…'
+          : resumeReady
+            ? 'Resume attached'
+            : resume
+              ? 'Resume is still being analysed'
+              : 'No resume (questions stay general)',
+      done: resumeReady,
+    },
+    {
+      label: mic === 'ok' ? 'Mic works' : mic === 'testing' ? 'Testing mic…' : 'Mic not tested yet',
+      done: mic === 'ok',
+    },
+  ];
+
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg)', position: 'relative' }}>
-      {/* Ambient glow */}
-      <div
-        aria-hidden="true"
-        style={{
-          position: 'fixed',
-          inset: 0,
-          zIndex: 0,
-          pointerEvents: 'none',
-          background: 'var(--page-glow)',
-        }}
+    <AppShell crumb="Voice interview">
+      <PageHeader
+        eyebrow={
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <Badge variant="blue">
+              <Microphone weight="fill" /> Voice interview
+            </Badge>
+            <span>≈ 30 min · no coding</span>
+          </span>
+        }
+        title={
+          <>
+            Set up your <span className="hl">mock interview</span>
+          </>
+        }
+        sub="Three quick steps. Pick a role, check your resume, and make sure we can hear you."
       />
 
-      {/* ─── Top Nav with breadcrumb ─── */}
-      <nav
-        style={{
-          position: 'relative',
-          zIndex: 10,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '14px 24px',
-          borderBottom: '1px solid var(--stroke-soft)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Logo size={24} showWord={true} />
-          <span style={{ color: 'var(--muted-foreground)', fontSize: 13 }}>›</span>
-          <span
-            style={{ fontSize: 13, color: 'var(--muted-foreground)', cursor: 'pointer' }}
-            onClick={() => router.push('/dashboard')}
-          >
-            Dashboard
-          </span>
-          <span style={{ color: 'var(--muted-foreground)', fontSize: 13 }}>›</span>
-          <span style={{ fontSize: 13, fontWeight: 'var(--fw-semibold)', color: 'var(--foreground)' }}>
-            Technical screen
-          </span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <UserButton
-            appearance={{
-              elements: { avatarBox: { width: 32, height: 32 } },
-            }}
-          />
-          <div style={{ lineHeight: 1.3 }}>
-            <div style={{ fontSize: 13, fontWeight: 'var(--fw-medium)', color: 'var(--foreground)' }}>
-              {user?.fullName || 'Ritik Modi'}
-            </div>
-            <div style={{ fontSize: 11.5, color: 'var(--muted-foreground)' }}>Free plan</div>
-          </div>
-        </div>
-      </nav>
-
-      {/* ─── Main Content ─── */}
-      <main
-        style={{
-          position: 'relative',
-          zIndex: 2,
-          maxWidth: 1040,
-          margin: '0 auto',
-          padding: '36px 24px',
-          display: 'grid',
-          gridTemplateColumns: '1fr 340px',
-          gap: 32,
-          alignItems: 'start',
-        }}
-      >
-        {/* Left Column */}
-        <div>
-          <h1
-            style={{
-              fontSize: 'var(--fs-h1)',
-              fontWeight: 'var(--fw-bold)',
-              letterSpacing: 'var(--tracking-snug)',
-              color: 'var(--foreground)',
-              marginBottom: 6,
-            }}
-          >
-            Technical Screen
-          </h1>
-          <p
-            style={{
-              fontSize: 'var(--fs-body)',
-              color: 'var(--muted-foreground)',
-              marginBottom: 24,
-            }}
-          >
-            Practice with AI-powered voice interviews
-          </p>
-
-          {/* Credits notice */}
-          <div
-            style={{
-              padding: '14px 18px',
-              borderRadius: 'var(--radius)',
-              border: '1px solid var(--stroke-soft)',
-              background: 'var(--glass-2)',
-              fontSize: 14,
-              color: 'var(--foreground)',
-              marginBottom: 32,
-            }}
-          >
-            You have <strong>1 mock interview</strong> available
-          </div>
-
-          {/* Feature list */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-            {FEATURES.map((f, i) => (
-              <div key={i} style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
-                <span
-                  style={{
-                    flexShrink: 0,
-                    width: 32,
-                    height: 32,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: 'var(--muted-foreground)',
-                  }}
-                >
-                  {f.icon}
-                </span>
-                <div>
-                  <div
-                    style={{
-                      fontSize: 14,
-                      fontWeight: 'var(--fw-semibold)',
-                      color: 'var(--foreground)',
-                      marginBottom: 3,
-                    }}
-                  >
-                    {f.title}
-                  </div>
-                  <div
-                    style={{
-                      fontSize: 13,
-                      color: 'var(--muted-foreground)',
-                      lineHeight: 1.5,
-                    }}
-                  >
-                    {f.desc}
-                  </div>
-                </div>
+      <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+        {/* ─── Steps ─── */}
+        <Stagger className="grid min-w-0 gap-4" delay={0.05} gap={0.08}>
+          {/* 1. Role */}
+          <StaggerItem>
+            <StepCard
+              n={1}
+              title="Pick a role"
+              sub="The interviewer asks questions for this role."
+              done
+            >
+              <div role="radiogroup" aria-label="Role" className="mt-4 grid gap-3 sm:grid-cols-2">
+                {ROLES.map((r) => {
+                  const selected = r.value === roleValue;
+                  return (
+                    <motion.button
+                      key={r.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setRoleValue(r.value)}
+                      whileHover={{ y: -2 }}
+                      whileTap={{ scale: 0.98 }}
+                      transition={spring}
+                      className={cn(
+                        'relative flex items-center gap-3 rounded-2xl border bg-card p-3.5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40',
+                        !selected && 'hover:border-ink/30',
+                      )}
+                    >
+                      {selected && (
+                        <motion.span
+                          layoutId="role-selected"
+                          aria-hidden
+                          className="absolute -inset-px rounded-2xl border-2 border-ink shadow-pop-sm"
+                          transition={spring}
+                        />
+                      )}
+                      <IconTile icon={r.icon} tint={r.tint} className="relative" />
+                      <span className="relative min-w-0 flex-1">
+                        <span className="block font-semibold">{r.label}</span>
+                        <span className="block truncate text-xs text-ink-3">{r.note}</span>
+                      </span>
+                      <span
+                        className={cn(
+                          'relative grid size-6 shrink-0 place-items-center rounded-full border-2 transition-colors',
+                          selected ? 'border-ink bg-brand-yellow' : 'border-input bg-card',
+                        )}
+                        aria-hidden
+                      >
+                        {selected && (
+                          <motion.span
+                            initial={{ scale: 0 }}
+                            animate={{ scale: 1 }}
+                            transition={spring}
+                          >
+                            <Check weight="bold" className="size-3.5" />
+                          </motion.span>
+                        )}
+                      </span>
+                    </motion.button>
+                  );
+                })}
               </div>
-            ))}
-          </div>
+            </StepCard>
+          </StaggerItem>
 
-          {/* Action buttons */}
-          <div style={{ display: 'flex', gap: 12, marginTop: 32 }}>
+          {/* 2. Resume */}
+          <StaggerItem>
+            <StepCard
+              n={2}
+              title="Your resume"
+              sub="Questions are based on your projects and skills from this file. Optional."
+              done={resumeReady}
+            >
+              <div className="mt-4 min-w-0">
+                {resume === undefined ? (
+                  <Skeleton className="h-20 w-full rounded-2xl" />
+                ) : (
+                  <ResumeUpload existingResume={resume} onComplete={(r) => setResume(r)} />
+                )}
+              </div>
+            </StepCard>
+          </StaggerItem>
+
+          {/* 3. Mic */}
+          <StaggerItem>
+            <StepCard
+              n={3}
+              title="Mic check"
+              sub="Say a few words. We only listen during the test."
+              done={mic === 'ok'}
+            >
+              <MicCheck result={mic} onResult={setMic} onHelp={() => setHelpOpen(true)} />
+              <button
+                type="button"
+                onClick={() => setHelpOpen(true)}
+                className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-ink-3 underline-offset-4 hover:text-ink hover:underline"
+              >
+                <MicrophoneSlash className="size-3.5" /> Mic blocked? How to allow it
+              </button>
+            </StepCard>
+          </StaggerItem>
+        </Stagger>
+
+        {/* ─── Side panel ─── */}
+        <div className="grid min-w-0 gap-4 lg:sticky lg:top-20">
+          <Reveal delay={0.2} className="rounded-3xl border bg-card p-5 shadow-soft sm:p-6">
+            <h2 className="font-display text-xl font-bold">Ready when you are</h2>
+            <ul className="mt-4 space-y-2">
+              {checklist.map((c, i) => (
+                <li key={i} className="flex items-center gap-2.5 text-sm">
+                  <span
+                    className={cn(
+                      'grid size-5 shrink-0 place-items-center rounded-full border-2 transition-colors',
+                      c.done ? 'border-ink bg-brand-lime' : 'border-input',
+                    )}
+                    aria-hidden
+                  >
+                    {c.done && <Check weight="bold" className="size-3" />}
+                  </span>
+                  <span className={c.done ? 'font-medium' : 'text-ink-3'}>{c.label}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-5 grid gap-2.5 rounded-2xl bg-secondary/70 p-3.5 text-sm">
+              <div className="flex items-center gap-2.5">
+                <Clock weight="duotone" className="size-4 shrink-0 text-ink-2" /> About 30 minutes
+              </div>
+              <div className="flex items-start gap-2.5">
+                <Robot weight="duotone" className="mt-0.5 size-4 shrink-0 text-ink-2" />
+                <span>The interviewer is an AI and will tell you so. You can end any time.</span>
+              </div>
+            </div>
+
             <Button
-              variant="glass"
-              size="md"
+              variant="pop"
+              size="lg"
+              className="mt-5 w-full"
               disabled={starting}
               onClick={handleStart}
+              aria-describedby="start-hint"
             >
-              {starting ? 'Starting…' : 'Start session'}
+              {starting ? (
+                <>
+                  <CircleNotch className="animate-spin" weight="bold" /> Starting…
+                </>
+              ) : (
+                <>
+                  Start session <ArrowRight weight="bold" />
+                </>
+              )}
             </Button>
-            <Button variant="ghost" size="md" onClick={() => router.push('/dashboard')}>
-              View Previous Interviews
+            <p id="start-hint" className="mt-2 text-center text-xs text-ink-3" aria-live="polite">
+              {mic !== 'ok'
+                ? 'Tip: test your mic first so the interviewer can hear you.'
+                : `${role.label} · about 30 min.`}
+            </p>
+            <Button asChild variant="ghost" size="sm" className="mt-2 w-full">
+              <Link href="/history">
+                <ClockCounterClockwise weight="bold" /> View previous interviews
+              </Link>
             </Button>
-          </div>
+          </Reveal>
+
+          <Reveal delay={0.28} className="rounded-3xl border bg-card p-5 shadow-soft sm:p-6">
+            <h2 className="font-display text-lg font-bold">What to expect</h2>
+            <ul className="mt-4 space-y-4">
+              {FEATURES.map((f) => (
+                <li key={f.title} className="flex gap-3">
+                  <IconTile icon={f.icon} tint={f.tint} size="sm" />
+                  <div className="min-w-0">
+                    <div className="text-sm leading-snug font-semibold">{f.title}</div>
+                    <p className="mt-0.5 text-xs leading-relaxed text-ink-2">{f.desc}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-5 flex flex-wrap items-center gap-2 border-t pt-4 text-xs text-ink-3">
+              <Lightning weight="duotone" className="size-4" />
+              Want a coding round instead?
+              <Link
+                href="/coding"
+                className="font-semibold text-ink underline-offset-4 hover:underline"
+              >
+                Coding setup
+              </Link>
+            </div>
+          </Reveal>
         </div>
+      </div>
 
-        {/* Right Column — Preview Card */}
-        <Card padding={0} style={{ overflow: 'hidden' }}>
-          {/* Timer bar */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '10px 14px',
-              borderBottom: '1px solid var(--stroke-soft)',
-            }}
-          >
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                fontSize: 12,
-                color: 'var(--muted-foreground)',
-              }}
-            >
-              <ClockIcon />
-              30:00
-            </span>
-            {/* Toggle indicator */}
-            <span
-              style={{
-                width: 36,
-                height: 20,
-                borderRadius: 10,
-                background: 'var(--success)',
-                position: 'relative',
-                display: 'inline-block',
-              }}
-            >
-              <span
-                style={{
-                  position: 'absolute',
-                  top: 3,
-                  right: 3,
-                  width: 14,
-                  height: 14,
-                  borderRadius: '50%',
-                  background: '#fff',
-                }}
-              />
-            </span>
-          </div>
-
-          {/* Preview illustration */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: 10,
-              padding: '20px 14px',
-            }}
-          >
-            {/* Candidate side */}
-            <div
-              style={{
-                background: 'var(--glass-3)',
-                borderRadius: 'var(--radius)',
-                padding: '24px 16px',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 10,
-              }}
-            >
-              <span style={{ color: 'var(--muted-foreground)' }}>
-                <UserIcon />
-              </span>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <span
-                  style={{
-                    width: 28,
-                    height: 28,
-                    borderRadius: '50%',
-                    background: 'var(--glass-2)',
-                    border: '1px solid var(--stroke-soft)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: 'var(--muted-foreground)',
-                    fontSize: 12,
-                  }}
-                >
-                  <MicLargeIcon />
+      <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
+        <DialogContent className="rounded-3xl">
+          <DialogHeader>
+            <DialogTitle className="font-display text-xl">Allow your microphone</DialogTitle>
+            <DialogDescription>
+              Your browser asks once. If you said no, turn it back on like this:
+            </DialogDescription>
+          </DialogHeader>
+          <ol className="space-y-2.5 text-sm text-ink-2">
+            {[
+              'Click the lock or settings icon left of the address bar.',
+              'Set Microphone to "Allow".',
+              'Reload this page and press "Test my mic" again.',
+            ].map((s, i) => (
+              <li key={s} className="flex gap-3">
+                <span className="grid size-6 shrink-0 place-items-center rounded-full border-2 border-ink bg-brand-yellow-soft text-xs font-bold text-ink">
+                  {i + 1}
                 </span>
-                <span
-                  style={{
-                    width: 28,
-                    height: 28,
-                    borderRadius: '50%',
-                    background: 'var(--glass-2)',
-                    border: '1px solid var(--stroke-soft)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: 'var(--muted-foreground)',
-                    fontSize: 12,
-                  }}
-                >
-                  <VideoIcon />
-                </span>
-              </div>
-            </div>
+                <span className="pt-0.5">{s}</span>
+              </li>
+            ))}
+          </ol>
+          <p className="text-xs text-ink-3">
+            On a phone, check Settings → your browser → Microphone. On a Mac, also check System
+            Settings → Privacy &amp; Security → Microphone.
+          </p>
+          <Button onClick={() => setHelpOpen(false)}>Got it</Button>
+        </DialogContent>
+      </Dialog>
+    </AppShell>
+  );
+}
 
-            {/* AI Interviewer side */}
-            <div
-              style={{
-                background: 'linear-gradient(135deg, #1a3a5c 0%, #0f2940 100%)',
-                borderRadius: 'var(--radius)',
-                padding: '20px 16px',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 8,
-                border: '1px solid rgba(59,130,246,0.3)',
-              }}
-            >
-              <span
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: '50%',
-                  background: 'linear-gradient(135deg, #2f6fde, #3ad0e0)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#fff',
-                  fontSize: 16,
-                  boxShadow: '0 4px 20px rgba(47,111,222,0.5)',
-                }}
-              >
-                🎙
-              </span>
-              <span
-                style={{
-                  fontSize: 11,
-                  fontWeight: 'var(--fw-semibold)',
-                  color: '#3ad0e0',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                }}
-              >
-                Listening...
-              </span>
-            </div>
-          </div>
-
-          {/* Footer label */}
-          <div
-            style={{
-              padding: '10px 14px',
-              borderTop: '1px solid var(--stroke-soft)',
-              textAlign: 'center',
-              fontSize: 11.5,
-              color: 'var(--muted-foreground)',
-            }}
-          >
-            AI interviewer · voice-based
-          </div>
-        </Card>
-      </main>
-
-      {/* Responsive */}
-      <style>{`
-        @media (max-width: 820px) {
-          main { grid-template-columns: 1fr !important; }
-        }
-      `}</style>
-    </div>
-  )
+function StepCard({
+  n,
+  title,
+  sub,
+  done,
+  children,
+}: {
+  n: number;
+  title: string;
+  sub: string;
+  done: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      className="min-w-0 rounded-3xl border bg-card p-5 shadow-soft sm:p-6"
+      aria-labelledby={`step-${n}`}
+    >
+      <div className="flex items-start gap-3">
+        <span
+          className={cn(
+            'grid size-8 shrink-0 place-items-center rounded-full border-2 border-ink font-display text-sm font-bold transition-colors',
+            done ? 'bg-brand-lime' : 'bg-brand-yellow-soft',
+          )}
+          aria-hidden
+        >
+          {done ? <Check weight="bold" className="size-4" /> : n}
+        </span>
+        <div className="min-w-0">
+          <h2 id={`step-${n}`} className="font-display text-lg leading-tight font-bold">
+            <span className="sr-only">Step {n}: </span>
+            {title}
+          </h2>
+          <p className="text-sm text-ink-2">{sub}</p>
+        </div>
+      </div>
+      {children}
+    </section>
+  );
 }

@@ -1,425 +1,259 @@
-'use client'
+'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
-import { Card } from '@/app/src/components/ds/core/Card'
-import { Button } from '@/app/src/components/ds/core/Button'
-import { IconButton } from '@/app/src/components/ds/core/IconButton'
-import { Orb } from '@/app/src/components/ds/feedback/Orb'
-import { VoiceChip } from '@/app/src/components/ds/feedback/VoiceChip'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  ArrowRight,
+  ChatText,
+  CircleNotch,
+  ClosedCaptioning,
+  Microphone,
+  MicrophoneSlash,
+  PaperPlaneRight,
+  PhoneDisconnect,
+} from '@phosphor-icons/react';
 
-/* ─── Icons ─── */
-const MicIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
-    <path d="M19 10v1a7 7 0 0 1-14 0v-1" />
-    <path d="M12 18v4" />
-  </svg>
-)
-
-const MicOffIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <line x1="2" y1="2" x2="22" y2="22" />
-    <path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2" />
-    <path d="M5 10v1a7 7 0 0 0 11.25 5.53" />
-    <path d="M15 9.34V5a3 3 0 0 0-5.68-1.33" />
-    <path d="M9 9v3a3 3 0 0 0 5.12 2.12" />
-    <path d="M12 19v4" />
-  </svg>
-)
-
-const CaptionsIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="2" y="5" width="20" height="14" rx="2" />
-    <path d="M6 12h2M12 12h2M18 12h2" />
-    <path d="M6 16h12" />
-  </svg>
-)
-
-const StopIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="6" y="6" width="12" height="12" rx="2" />
-  </svg>
-)
-
-const ClockIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="13" r="8" />
-    <path d="M12 9v4l2 2" />
-    <path d="M9 2h6" />
-  </svg>
-)
+import { Logo } from '@/app/src/components/app/app-shell';
+import { Kbd, LiveDot } from '@/app/src/components/app/bits';
+import { ease } from '@/app/src/components/app/motion';
+import { VoiceOrb, type OrbState } from '@/app/src/components/app/voice-orb';
+import { Button } from '@/app/src/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/app/src/components/ui/dialog';
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from '@/app/src/components/ui/drawer';
+import { cn } from '@/app/src/lib/utils';
+import { roleLabel } from '../_parts/roles';
+import { fetchConversationStream, useSpeechRecognition, useTimer, useTTS } from './_parts/voice';
 
 /* ─── Types ─── */
 type TranscriptTurn = {
-  speaker: 'ai' | 'you'
-  text: string
-  live?: boolean
-}
+  speaker: 'ai' | 'you';
+  text: string;
+  live?: boolean;
+};
 
-type SessionPhase = 'connecting' | 'greeting' | 'listening' | 'thinking' | 'speaking' | 'ended'
+type SessionPhase = 'connecting' | 'greeting' | 'listening' | 'thinking' | 'speaking' | 'ended';
 
-/* ─── Timer Hook ─── */
-function useTimer(running: boolean) {
-  const [seconds, setSeconds] = useState(0)
-  useEffect(() => {
-    if (!running) return
-    const interval = setInterval(() => setSeconds((s) => s + 1), 1000)
-    return () => clearInterval(interval)
-  }, [running])
-  const m = Math.floor(seconds / 60)
-  const s = seconds % 60
-  return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
-}
+/** The page's real phase → the orb's look. */
+const ORB_STATE: Record<SessionPhase, OrbState> = {
+  connecting: 'idle',
+  greeting: 'thinking',
+  thinking: 'thinking',
+  speaking: 'talking',
+  listening: 'listening',
+  ended: 'idle',
+};
 
-/* ─── Speech Recognition Hook ─── */
-function useSpeechRecognition(onResult: (text: string) => void, enabled: boolean) {
-  const recognitionRef = useRef<SpeechRecognition | null>(null)
-  const [isListening, setIsListening] = useState(false)
-  const onResultRef = useRef(onResult)
-  useEffect(() => {
-    onResultRef.current = onResult
-  }, [onResult])
+const STATUS_TONE: Record<SessionPhase, { tone: string; dot: string }> = {
+  connecting: { tone: 'bg-card text-ink-2', dot: 'bg-ink-3' },
+  greeting: { tone: 'bg-brand-violet text-white', dot: 'bg-white' },
+  thinking: { tone: 'bg-brand-violet text-white', dot: 'bg-white' },
+  speaking: { tone: 'bg-brand-blue text-white', dot: 'bg-white' },
+  listening: { tone: 'bg-brand-yellow text-ink', dot: 'bg-ink' },
+  ended: { tone: 'bg-ink text-white', dot: 'bg-brand-lime' },
+};
 
-  const start = useCallback(() => {
-    if (!enabled) return
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
-    if (!SpeechRecognition) return
-
-    if (recognitionRef.current) {
-      try { recognitionRef.current.abort() } catch {}
-    }
-
-    const recognition = new SpeechRecognition()
-    recognition.continuous = true
-    recognition.interimResults = true
-    recognition.lang = 'en-US'
-
-    let finalTranscript = ''
-
-    recognition.onresult = (event: SpeechRecognitionEvent) => {
-      let interim = ''
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const result = event.results[i]
-        if (result.isFinal) {
-          finalTranscript += result[0].transcript + ' '
-        } else {
-          interim += result[0].transcript
-        }
-      }
-      // Show interim results for live feel — final text sent on stop
-      if (interim) {
-        onResultRef.current(finalTranscript + interim)
-      }
-    }
-
-    recognition.onend = () => {
-      setIsListening(false)
-      if (finalTranscript.trim()) {
-        onResultRef.current(finalTranscript.trim())
-      }
-    }
-
-    recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
-      if (event.error !== 'aborted') {
-        console.error('Speech recognition error:', event.error)
-      }
-      setIsListening(false)
-    }
-
-    recognitionRef.current = recognition
-    recognition.start()
-    setIsListening(true)
-    finalTranscript = ''
-  }, [enabled])
-
-  const stop = useCallback((): Promise<string> => {
-    return new Promise((resolve) => {
-      const recognition = recognitionRef.current
-      if (!recognition) {
-        resolve('')
-        return
-      }
-
-      // Capture final transcript from the recognition's last results
-      const handleEnd = () => {
-        recognition.removeEventListener('end', handleEnd)
-        // Small delay to ensure onresult fires
-        setTimeout(() => resolve(''), 50)
-      }
-      recognition.addEventListener('end', handleEnd)
-
-      try {
-        recognition.stop()
-      } catch {
-        resolve('')
-      }
-    })
-  }, [])
-
-  useEffect(() => {
-    return () => {
-      if (recognitionRef.current) {
-        try { recognitionRef.current.abort() } catch {}
-      }
-    }
-  }, [])
-
-  return { start, stop, isListening }
-}
-
-/* ─── TTS Hook ─── */
-function useTTS() {
-  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null)
-  const [isSpeaking, setIsSpeaking] = useState(false)
-
-  const speak = useCallback((text: string): Promise<void> => {
-    return new Promise((resolve) => {
-      if (!window.speechSynthesis) {
-        resolve()
-        return
-      }
-
-      window.speechSynthesis.cancel()
-
-      const utterance = new SpeechSynthesisUtterance(text)
-      utterance.rate = 1.0
-      utterance.pitch = 1.0
-      utterance.volume = 1.0
-
-      // Pick a natural-sounding English voice if available
-      const voices = window.speechSynthesis.getVoices()
-      const preferred = voices.find(
-        (v) => v.lang.startsWith('en') && v.name.toLowerCase().includes('samantha'),
-      ) || voices.find(
-        (v) => v.lang.startsWith('en') && v.localService,
-      ) || voices.find(
-        (v) => v.lang.startsWith('en'),
-      )
-      if (preferred) utterance.voice = preferred
-
-      utterance.onstart = () => setIsSpeaking(true)
-      utterance.onend = () => {
-        setIsSpeaking(false)
-        resolve()
-      }
-      utterance.onerror = () => {
-        setIsSpeaking(false)
-        resolve()
-      }
-
-      utteranceRef.current = utterance
-      window.speechSynthesis.speak(utterance)
-    })
-  }, [])
-
-  const cancel = useCallback(() => {
-    window.speechSynthesis?.cancel()
-    setIsSpeaking(false)
-  }, [])
-
-  useEffect(() => {
-    return () => {
-      window.speechSynthesis?.cancel()
-    }
-  }, [])
-
-  return { speak, cancel, isSpeaking }
-}
-
-/* ─── Streaming fetch helper ─── */
-async function fetchConversationStream(
-  interviewId: string,
-  action: 'start' | 'message',
-  text?: string,
-  onChunk?: (chunk: string) => void,
-): Promise<string> {
-  const res = await fetch(`/api/interviews/${interviewId}/conversation`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action, text }),
-  })
-
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: 'Unknown error' }))
-    throw new Error(err.error || 'Failed to get AI response')
-  }
-
-  const reader = res.body?.getReader()
-  if (!reader) throw new Error('No response body')
-
-  const decoder = new TextDecoder()
-  let full = ''
-
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-    const chunk = decoder.decode(value, { stream: true })
-    full += chunk
-    onChunk?.(chunk)
-  }
-
-  return full
-}
+// Browser speech-to-text support never changes during a visit.
+const noopSubscribe = () => () => {};
+const hasSpeechRecognition = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
 
 /* ─── Main Page ─── */
 export default function InterviewSessionPage() {
-  const router = useRouter()
-  const searchParams = useSearchParams()
-  const interviewId = searchParams.get('interviewId')
-  const [phase, setPhase] = useState<SessionPhase>('connecting')
-  const [micEnabled, setMicEnabled] = useState(true)
-  const [captionsVisible, setCaptionsVisible] = useState(true)
-  const [transcript, setTranscript] = useState<TranscriptTurn[]>([])
-  const [liveText, setLiveText] = useState('') // interim speech text
-  const [aiStreamText, setAiStreamText] = useState('') // AI response as it streams
-  const transcriptEndRef = useRef<HTMLDivElement>(null)
-  const hasStartedRef = useRef(false)
-  const userTextRef = useRef('') // accumulates final STT text for current turn
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const interviewId = searchParams.get('interviewId');
+  const roleName = roleLabel(searchParams.get('role'));
+  const typeName = searchParams.get('type') === 'coding' ? 'Coding' : 'Tech screen';
+  const [phase, setPhase] = useState<SessionPhase>('connecting');
+  const [micEnabled, setMicEnabled] = useState(true);
+  const [captionsVisible, setCaptionsVisible] = useState(true);
+  const [transcript, setTranscript] = useState<TranscriptTurn[]>([]);
+  const [liveText, setLiveText] = useState(''); // interim speech text
+  const [aiStreamText, setAiStreamText] = useState(''); // AI response as it streams
+  const [endOpen, setEndOpen] = useState(false);
+  const hasStartedRef = useRef(false);
+  const userTextRef = useRef(''); // accumulates final STT text for current turn
+  const sttSupported = useSyncExternalStore(noopSubscribe, hasSpeechRecognition, () => true);
 
-  const time = useTimer(phase !== 'connecting' && phase !== 'ended')
-
-  // Auto-scroll transcript
-  useEffect(() => {
-    transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [transcript, liveText, aiStreamText])
+  const time = useTimer(phase !== 'connecting' && phase !== 'ended');
 
   // ─── Core conversation loop ───
 
   const sendToAI = useCallback(
     async (action: 'start' | 'message', userText?: string) => {
-      if (!interviewId) return
+      if (!interviewId) return;
 
       if (action === 'message' && userText) {
-        setTranscript((prev) => [...prev, { speaker: 'you', text: userText }])
+        setTranscript((prev) => [...prev, { speaker: 'you', text: userText }]);
       }
 
-      setPhase('thinking')
-      setAiStreamText('')
+      setPhase('thinking');
+      setAiStreamText('');
 
       try {
-        let streamed = ''
+        let streamed = '';
         const fullResponse = await fetchConversationStream(
           interviewId,
           action,
           userText,
           (chunk) => {
-            streamed += chunk
-            setAiStreamText(streamed)
-            setPhase('speaking')
+            streamed += chunk;
+            setAiStreamText(streamed);
+            setPhase('speaking');
           },
-        )
+        );
 
-        setAiStreamText('')
-        setTranscript((prev) => [...prev, { speaker: 'ai', text: fullResponse }])
+        setAiStreamText('');
+        setTranscript((prev) => [...prev, { speaker: 'ai', text: fullResponse }]);
 
-        return fullResponse
+        return fullResponse;
       } catch (err) {
-        console.error('AI conversation error:', err)
+        console.error('AI conversation error:', err);
         setTranscript((prev) => [
           ...prev,
           { speaker: 'ai', text: '[Connection error — please try again]' },
-        ])
-        return undefined
+        ]);
+        return undefined;
       }
     },
     [interviewId],
-  )
+  );
 
-  const tts = useTTS()
+  const tts = useTTS();
 
   const handleSpeechResult = useCallback((text: string) => {
-    userTextRef.current = text
-    setLiveText(text)
-  }, [])
+    userTextRef.current = text;
+    setLiveText(text);
+  }, []);
 
-  const speechRecognition = useSpeechRecognition(handleSpeechResult, micEnabled)
+  const speechRecognition = useSpeechRecognition(handleSpeechResult, micEnabled);
 
   const startListening = useCallback(() => {
-    setPhase('listening')
-    setLiveText('')
-    userTextRef.current = ''
-    speechRecognition.start()
-  }, [speechRecognition])
+    setPhase('listening');
+    setLiveText('');
+    userTextRef.current = '';
+    speechRecognition.start();
+  }, [speechRecognition]);
 
   const finishUserTurn = useCallback(async () => {
-    await speechRecognition.stop()
-    const text = userTextRef.current.trim()
-    setLiveText('')
+    await speechRecognition.stop();
+    const text = userTextRef.current.trim();
+    setLiveText('');
 
     if (!text) {
       // Nothing captured — go back to listening
-      startListening()
-      return
+      startListening();
+      return;
     }
 
-    const aiResponse = await sendToAI('message', text)
+    const aiResponse = await sendToAI('message', text);
 
     if (aiResponse && phase !== 'ended') {
-      await tts.speak(aiResponse)
+      await tts.speak(aiResponse);
       if (micEnabled) {
-        startListening()
+        startListening();
       }
     }
-  }, [speechRecognition, sendToAI, tts, micEnabled, startListening, phase])
+  }, [speechRecognition, sendToAI, tts, micEnabled, startListening, phase]);
 
   // ─── Session lifecycle ───
 
   // Start the interview on mount
   useEffect(() => {
-    if (!interviewId || hasStartedRef.current) return
-    hasStartedRef.current = true
+    if (!interviewId || hasStartedRef.current) return;
+    hasStartedRef.current = true;
 
     async function init() {
-      setPhase('greeting')
-      const greeting = await sendToAI('start')
+      setPhase('greeting');
+      const greeting = await sendToAI('start');
 
       if (greeting) {
-        await tts.speak(greeting)
-        startListening()
+        await tts.speak(greeting);
+        startListening();
       } else {
-        setPhase('listening')
-        startListening()
+        setPhase('listening');
+        startListening();
       }
     }
 
     // Small delay to let voices load
-    const timer = setTimeout(init, 500)
-    return () => clearTimeout(timer)
-  }, [interviewId, sendToAI, tts, startListening])
+    const timer = setTimeout(init, 500);
+    return () => clearTimeout(timer);
+  }, [interviewId, sendToAI, tts, startListening]);
 
   async function endSession() {
-    setPhase('ended')
-    tts.cancel()
-    speechRecognition.stop()
+    setEndOpen(false);
+    setPhase('ended');
+    tts.cancel();
+    speechRecognition.stop();
 
     if (interviewId) {
       await fetch(`/api/interviews/${interviewId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: 'completed' }),
-      }).catch(() => {})
-      router.push(`/interview/${interviewId}/feedback`)
+      }).catch(() => {});
+      router.push(`/interview/${interviewId}/feedback`);
     } else {
-      router.push('/dashboard')
+      router.push('/dashboard');
     }
   }
 
   function toggleMic() {
     if (micEnabled) {
-      speechRecognition.stop()
-      setMicEnabled(false)
-      setLiveText('')
+      speechRecognition.stop();
+      setMicEnabled(false);
+      setLiveText('');
     } else {
-      setMicEnabled(true)
+      setMicEnabled(true);
       if (phase === 'listening') {
-        speechRecognition.start()
+        speechRecognition.start();
       }
     }
   }
 
+  const canSend = phase === 'listening' && micEnabled;
+
+  // Space = done speaking (ignored while typing or while the end dialog is open).
+  const finishRef = useRef(finishUserTurn);
+  useEffect(() => {
+    finishRef.current = finishUserTurn;
+  }, [finishUserTurn]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || endOpen || !canSend) return;
+      const el = document.activeElement as HTMLElement | null;
+      if (
+        el &&
+        (el.tagName === 'INPUT' ||
+          el.tagName === 'TEXTAREA' ||
+          el.tagName === 'BUTTON' ||
+          el.isContentEditable)
+      )
+        return;
+      e.preventDefault();
+      void finishRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [endOpen, canSend]);
+
   // ─── Derived UI state ───
-  const orbActive = phase === 'speaking' || phase === 'thinking' || phase === 'greeting'
   const statusText =
     phase === 'connecting'
       ? 'Connecting…'
@@ -429,259 +263,391 @@ export default function InterviewSessionPage() {
           ? 'Interviewer is speaking…'
           : phase === 'listening'
             ? 'Listening to you…'
-            : 'Session ended'
+            : 'Session ended';
 
-  const currentAiText = aiStreamText || transcript.filter((t) => t.speaker === 'ai').at(-1)?.text || ''
+  const currentAiText =
+    aiStreamText || transcript.filter((t) => t.speaker === 'ai').at(-1)?.text || '';
+
+  // The turn being produced right now, shown faded at the end of the transcript.
+  const live: TranscriptTurn | null = aiStreamText
+    ? { speaker: 'ai', text: aiStreamText, live: true }
+    : phase === 'listening' && liveText
+      ? { speaker: 'you', text: liveText, live: true }
+      : null;
+
+  const answers = transcript.filter((t) => t.speaker === 'you').length;
+  const ended = phase === 'ended';
+  const feedbackHref = interviewId ? `/interview/${interviewId}/feedback` : '/dashboard';
+
+  const hint = !interviewId
+    ? 'This link has no interview attached.'
+    : phase === 'listening'
+      ? !micEnabled
+        ? 'Your mic is muted. Unmute to answer.'
+        : !sttSupported
+          ? "This browser can't turn speech into text. Use Chrome or Edge."
+          : 'Answer out loud, then press Done speaking.'
+      : phase === 'connecting' || phase === 'greeting'
+        ? 'Getting your interviewer ready…'
+        : 'Wait for the interviewer to finish.';
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg)', position: 'relative' }}>
-      {/* Ambient glow */}
-      <div
-        aria-hidden="true"
-        style={{
-          position: 'fixed',
-          inset: 0,
-          zIndex: 0,
-          pointerEvents: 'none',
-          background: 'var(--page-glow)',
-        }}
-      />
-
-      {/* ─── Top Bar ─── */}
-      <nav
-        style={{
-          position: 'relative',
-          zIndex: 10,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '12px 24px',
-          borderBottom: '1px solid var(--stroke-soft)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <VoiceChip kind="speaking" />
-          <VoiceChip kind="mic" />
+    <div className="flex min-h-dvh flex-col">
+      {/* ─── Top bar ─── */}
+      <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-card/85 px-3 backdrop-blur sm:px-5">
+        <Link href="/dashboard" className="flex items-center gap-2" aria-label="InterviewAI home">
+          <Logo />
+          <span className="font-display text-lg font-extrabold max-md:hidden">InterviewAI</span>
+        </Link>
+        <span className="h-6 w-px bg-border max-md:hidden" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-semibold">
+            {roleName}
+            <span className="max-sm:hidden"> · {typeName}</span>
+          </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              fontSize: 13,
-              fontWeight: 'var(--fw-medium)',
-              color: 'var(--muted-foreground)',
-            }}
-          >
-            <ClockIcon />
-            {time}
-          </span>
-          <Button variant="danger" size="sm" onClick={endSession}>
-            End
-          </Button>
+        <div
+          className="flex items-center gap-2 rounded-full border bg-card px-2.5 py-1 font-mono text-sm tabular-nums"
+          aria-label={`Time ${time}`}
+        >
+          {ended || phase === 'connecting' ? (
+            <span className="size-2 rounded-full bg-ink-3" />
+          ) : (
+            <LiveDot />
+          )}
+          {time}
         </div>
-      </nav>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title="Toggle captions"
+          aria-label="Toggle captions"
+          aria-pressed={captionsVisible}
+          onClick={() => setCaptionsVisible((c) => !c)}
+          className={cn('max-sm:hidden', captionsVisible && 'bg-secondary text-ink')}
+        >
+          <ClosedCaptioning weight={captionsVisible ? 'fill' : 'duotone'} className="size-5" />
+        </Button>
+        <Button variant="destructive" size="sm" onClick={() => setEndOpen(true)} disabled={ended}>
+          End
+        </Button>
+      </header>
 
-      {/* ─── Main Stage ─── */}
-      <main
-        style={{
-          position: 'relative',
-          zIndex: 2,
-          maxWidth: 1040,
-          margin: '0 auto',
-          padding: '24px 24px',
-          display: 'grid',
-          gridTemplateColumns: '1fr 360px',
-          gap: 16,
-        }}
-      >
-        {/* Orb Card */}
-        <Card padding={0} style={{ minHeight: 420 }}>
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '48px 20px',
-              height: '100%',
-            }}
-          >
-            <Orb size={130} active={orbActive} />
+      {/* ─── Stage + transcript ─── */}
+      <main className="mx-auto grid w-full max-w-[1320px] flex-1 gap-6 p-3 sm:p-6 lg:h-[calc(100dvh-3.5rem)] lg:grid-cols-[minmax(0,1fr)_380px]">
+        <section
+          aria-label="Interview stage"
+          className="relative flex min-h-[calc(100dvh-5.5rem)] flex-col overflow-hidden rounded-3xl border bg-gradient-to-br from-brand-blue-soft via-brand-violet-soft to-brand-pink-soft shadow-soft lg:min-h-0"
+        >
+          {/* top row: transcript button on phones */}
+          <div className="flex items-center justify-between gap-2 p-3 sm:p-4 lg:hidden">
+            <span className="rounded-full bg-card/70 px-2.5 py-1 text-xs font-medium text-ink-2">
+              {typeName}
+            </span>
+            <Drawer>
+              <DrawerTrigger asChild>
+                <Button variant="outline" size="sm" className="bg-card/80">
+                  <ChatText weight="duotone" /> Transcript
+                  <span className="rounded-md bg-secondary px-1.5 font-mono text-[11px]">
+                    {transcript.length}
+                  </span>
+                </Button>
+              </DrawerTrigger>
+              <DrawerContent className="max-h-[85dvh] rounded-t-3xl">
+                <DrawerHeader className="text-left">
+                  <DrawerTitle className="font-display text-lg">Live transcript</DrawerTitle>
+                  <DrawerDescription>Everything said so far in this interview.</DrawerDescription>
+                </DrawerHeader>
+                <TranscriptList
+                  items={transcript}
+                  live={live}
+                  phase={phase}
+                  className="h-[60dvh] px-4 pb-6"
+                />
+              </DrawerContent>
+            </Drawer>
+          </div>
 
-            <div
-              style={{
-                marginTop: 28,
-                fontSize: 15,
-                fontWeight: 'var(--fw-medium)',
-                color: 'var(--foreground)',
-              }}
-            >
-              <span style={{ color: 'var(--info)' }}>{statusText}</span>
-            </div>
-
-            <p
-              style={{
-                marginTop: 10,
-                fontSize: 13,
-                color: 'var(--muted-foreground)',
-                textAlign: 'center',
-                maxWidth: 380,
-                lineHeight: 1.6,
-              }}
-            >
-              {phase === 'speaking' || phase === 'thinking'
-                ? `“${currentAiText}”`
-                : phase === 'listening' && liveText
-                  ? `“${liveText}”`
-                  : phase === 'listening'
-                    ? 'Speak your answer…'
-                    : ''}
-            </p>
-
-            {/* Room Controls */}
-            <div style={{ display: 'flex', gap: 10, marginTop: 30 }}>
-              <IconButton
-                shape="circle"
-                size={46}
-                active={micEnabled}
-                title={micEnabled ? 'Mute mic' : 'Unmute mic'}
-                onClick={toggleMic}
+          {/* centre */}
+          <div className="flex flex-1 flex-col items-center justify-center px-4 py-6 sm:py-10">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={statusText}
+                initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                transition={{ duration: 0.25, ease }}
+                className={cn(
+                  'inline-flex items-center gap-2 rounded-full border-2 border-ink px-3.5 py-1.5 text-sm font-semibold shadow-pop-sm',
+                  STATUS_TONE[phase].tone,
+                )}
+                role="status"
+                aria-live="polite"
               >
-                {micEnabled ? <MicIcon /> : <MicOffIcon />}
-              </IconButton>
-              <IconButton
-                shape="circle"
-                size={46}
-                active={captionsVisible}
-                title="Toggle captions"
-                onClick={() => setCaptionsVisible((v) => !v)}
+                {phase === 'connecting' || ended ? (
+                  <CircleNotch weight="bold" className="size-4 animate-spin" />
+                ) : (
+                  <span className={cn('size-2 rounded-full', STATUS_TONE[phase].dot)} />
+                )}
+                {statusText}
+              </motion.div>
+            </AnimatePresence>
+
+            <motion.div
+              animate={{ scale: ended ? 0.7 : 1 }}
+              transition={{ duration: 0.5, ease }}
+              className="my-6 w-[min(64vw,300px)] sm:my-8 lg:w-[min(30vh,320px)] xl:w-[min(36vh,340px)]"
+            >
+              {/* No mic stream or audio analyser exists here (speech goes through the
+                  browser's SpeechRecognition / speechSynthesis), so the orb runs in auto mode. */}
+              <VoiceOrb state={ORB_STATE[phase]} />
+            </motion.div>
+
+            {ended ? (
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.4, ease }}
+                className="w-full max-w-sm rounded-3xl border bg-card p-5 text-center shadow-soft"
               >
-                <CaptionsIcon />
-              </IconButton>
-              {phase === 'listening' && (
-                <IconButton
-                  shape="circle"
-                  size={46}
-                  title="Done speaking — send to interviewer"
+                <div className="font-display text-lg font-bold">Interview ended</div>
+                <p className="mt-1 text-sm text-ink-2">
+                  {answers} {answers === 1 ? 'answer' : 'answers'} in {time}. Taking you to your
+                  feedback report…
+                </p>
+                <Button asChild variant="pop" size="lg" className="mt-4 w-full">
+                  <Link href={feedbackHref}>
+                    See my feedback <ArrowRight weight="bold" />
+                  </Link>
+                </Button>
+              </motion.div>
+            ) : (
+              <div className="flex min-h-[6.5rem] max-w-xl items-start justify-center text-center">
+                {!interviewId ? (
+                  <span className="text-sm text-ink-2">
+                    Start an interview from the{' '}
+                    <Link href="/interview" className="font-semibold text-ink underline">
+                      setup page
+                    </Link>
+                    .
+                  </span>
+                ) : !captionsVisible ? (
+                  <span className="text-sm text-ink-3">Captions are off</span>
+                ) : phase === 'speaking' ? (
+                  <p className="font-display text-lg leading-snug font-semibold text-ink sm:text-xl">
+                    {currentAiText}
+                  </p>
+                ) : phase === 'listening' ? (
+                  !micEnabled ? (
+                    <span className="text-sm font-medium text-[#9d174d]">Your mic is muted.</span>
+                  ) : liveText ? (
+                    <p className="text-base leading-relaxed text-ink-2 italic">
+                      &ldquo;{liveText}&rdquo;
+                    </p>
+                  ) : (
+                    <span className="text-base text-ink-2">Speak your answer…</span>
+                  )
+                ) : phase === 'thinking' ? (
+                  <span className="text-sm text-ink-2">
+                    The interviewer is thinking about your answer…
+                  </span>
+                ) : (
+                  <span className="text-sm text-ink-2">Connecting to interviewer…</span>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* controls */}
+          {!ended && (
+            <div className="p-3 sm:p-4">
+              <div className="mx-auto flex w-fit max-w-full items-center gap-2 rounded-2xl border bg-card/85 p-2 shadow-soft backdrop-blur">
+                <Button
+                  variant="outline"
+                  title={micEnabled ? 'Mute mic' : 'Unmute mic'}
+                  aria-label={micEnabled ? 'Mute mic' : 'Unmute mic'}
+                  aria-pressed={!micEnabled}
+                  onClick={toggleMic}
+                  className={cn(
+                    'size-11 shrink-0 rounded-full p-0 sm:size-12',
+                    !micEnabled &&
+                      'border-[#f9b4dc] bg-brand-pink-soft text-[#9d174d] hover:bg-brand-pink-soft',
+                  )}
+                >
+                  {micEnabled ? (
+                    <Microphone weight="bold" className="size-5" />
+                  ) : (
+                    <MicrophoneSlash weight="bold" className="size-5" />
+                  )}
+                </Button>
+                <Button
+                  variant="pop"
                   onClick={finishUserTurn}
-                  style={{ background: 'var(--success)', color: '#fff' }}
+                  disabled={!canSend}
+                  title="Done speaking — send to interviewer"
+                  aria-label="Done speaking — send to interviewer"
+                  className="h-11 min-w-0 px-4 sm:h-12 sm:px-5 sm:text-base"
                 >
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M5 12h14M12 5l7 7-7 7" />
-                  </svg>
-                </IconButton>
-              )}
-              <IconButton
-                shape="circle"
-                size={46}
-                variant="danger"
-                title="End interview"
-                onClick={endSession}
-              >
-                <StopIcon />
-              </IconButton>
-            </div>
-          </div>
-        </Card>
-
-        {/* Transcript Card */}
-        <Card padding={0}>
-          <div
-            style={{
-              padding: '14px 16px',
-              borderBottom: '1px solid var(--stroke-soft)',
-              fontSize: 11,
-              fontWeight: 'var(--fw-semibold)',
-              color: 'var(--muted-foreground)',
-              letterSpacing: '0.05em',
-              textTransform: 'uppercase',
-            }}
-          >
-            Live transcript
-          </div>
-          <div
-            style={{
-              padding: '8px 16px 16px',
-              maxHeight: 360,
-              overflowY: 'auto',
-              display: captionsVisible ? 'block' : 'none',
-            }}
-          >
-            {transcript.length === 0 && phase === 'connecting' && (
-              <p style={{ fontSize: 13, color: 'var(--muted-foreground)', marginTop: 8 }}>
-                Connecting to interviewer…
+                  <PaperPlaneRight weight="bold" className="max-sm:hidden" />
+                  <span className="sm:hidden">Done speaking</span>
+                  <span className="max-sm:hidden">Done speaking — send to interviewer</span>
+                  <Kbd className="max-md:hidden">Space</Kbd>
+                </Button>
+                <Button
+                  variant="outline"
+                  title="Toggle captions"
+                  aria-label="Toggle captions"
+                  aria-pressed={captionsVisible}
+                  onClick={() => setCaptionsVisible((c) => !c)}
+                  className={cn(
+                    'size-11 shrink-0 rounded-full p-0 sm:size-12',
+                    captionsVisible && 'border-ink/40 bg-secondary',
+                  )}
+                >
+                  <ClosedCaptioning weight={captionsVisible ? 'fill' : 'bold'} className="size-5" />
+                </Button>
+                <Button
+                  variant="destructive"
+                  title="End interview"
+                  aria-label="End interview"
+                  onClick={() => setEndOpen(true)}
+                  className="size-11 shrink-0 rounded-full p-0 sm:size-12"
+                >
+                  <PhoneDisconnect weight="fill" className="size-5" />
+                </Button>
+              </div>
+              <p className="mt-2 text-center text-xs text-ink-2" aria-live="polite">
+                {hint}
               </p>
-            )}
+            </div>
+          )}
+        </section>
 
-            {transcript.map((turn, i) => (
-              <div key={i} style={{ marginTop: i === 0 ? 6 : 14 }}>
-                <div
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 'var(--fw-semibold)',
-                    color: turn.speaker === 'ai' ? 'var(--info)' : 'var(--muted-foreground)',
-                    marginBottom: 3,
-                  }}
-                >
-                  {turn.speaker === 'ai' ? 'Interviewer' : 'You'}
-                </div>
-                <p style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--foreground)' }}>
-                  {turn.text}
-                </p>
-              </div>
-            ))}
-
-            {/* Streaming AI response */}
-            {aiStreamText && (
-              <div style={{ marginTop: 14, opacity: 0.7 }}>
-                <div
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 'var(--fw-semibold)',
-                    color: 'var(--info)',
-                    marginBottom: 3,
-                  }}
-                >
-                  Interviewer
-                </div>
-                <p style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--foreground)' }}>
-                  {aiStreamText}
-                </p>
-              </div>
-            )}
-
-            {/* Live user speech */}
-            {phase === 'listening' && liveText && (
-              <div style={{ marginTop: 14, opacity: 0.5 }}>
-                <div
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 'var(--fw-semibold)',
-                    color: 'var(--muted-foreground)',
-                    marginBottom: 3,
-                  }}
-                >
-                  You (speaking…)
-                </div>
-                <p style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--foreground)' }}>
-                  {liveText}
-                </p>
-              </div>
-            )}
-
-            <div ref={transcriptEndRef} />
+        {/* ─── Transcript (desktop) ─── */}
+        <aside
+          className="flex min-h-0 flex-col rounded-3xl border bg-card shadow-soft max-lg:hidden"
+          aria-label="Live transcript"
+        >
+          <div className="flex items-center justify-between border-b px-5 py-4">
+            <h2 className="flex items-center gap-2 font-display text-lg font-bold">
+              Live transcript {!ended && phase !== 'connecting' && <LiveDot />}
+            </h2>
+            <span className="text-xs text-ink-3">
+              {transcript.length} {transcript.length === 1 ? 'turn' : 'turns'}
+            </span>
           </div>
-        </Card>
+          <TranscriptList
+            items={transcript}
+            live={live}
+            phase={phase}
+            className="flex-1 px-5 py-4"
+          />
+        </aside>
       </main>
 
-      {/* Responsive override */}
-      <style>{`
-        @media (max-width: 820px) {
-          main { grid-template-columns: 1fr !important; }
-        }
-      `}</style>
+      <Dialog open={endOpen} onOpenChange={setEndOpen}>
+        <DialogContent className="rounded-3xl">
+          <DialogHeader>
+            <DialogTitle className="font-display text-xl">End the interview?</DialogTitle>
+            <DialogDescription>
+              We&apos;ll build your feedback report from what you&apos;ve said so far.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex gap-6 rounded-2xl bg-secondary/70 p-3 text-sm">
+            <div>
+              <div className="text-xs text-ink-3">Time</div>
+              <div className="font-mono font-semibold">{time}</div>
+            </div>
+            <div>
+              <div className="text-xs text-ink-3">Answers</div>
+              <div className="font-semibold">{answers}</div>
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setEndOpen(false)}>
+              Keep going
+            </Button>
+            <Button variant="destructive" onClick={endSession}>
+              <PhoneDisconnect weight="fill" /> End interview
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
-  )
+  );
+}
+
+function TranscriptList({
+  items,
+  live,
+  phase,
+  className,
+}: {
+  items: TranscriptTurn[];
+  live: TranscriptTurn | null;
+  phase: SessionPhase;
+  className?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const liveLen = live?.text.length ?? 0;
+
+  // Keep the newest line in view without scrolling the whole page.
+  useEffect(() => {
+    const el = ref.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+  }, [items.length, liveLen]);
+
+  const all = live ? [...items, live] : items;
+  return (
+    <div ref={ref} className={cn('overflow-y-auto', className)}>
+      {all.length === 0 && (
+        <p className="text-sm text-ink-3">
+          {phase === 'connecting' || phase === 'greeting'
+            ? 'Connecting to interviewer…'
+            : 'The transcript will appear here.'}
+        </p>
+      )}
+      <div className="flex flex-col gap-3">
+        <AnimatePresence initial={false}>
+          {all.map((t, i) => {
+            const ai = t.speaker === 'ai';
+            return (
+              <motion.div
+                key={i}
+                layout="position"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.3, ease }}
+                className={cn(
+                  'flex max-w-[88%] flex-col',
+                  ai ? 'self-start' : 'items-end self-end',
+                )}
+              >
+                <span className="mb-1 px-1 text-[11px] font-semibold text-ink-3">
+                  {ai ? 'Interviewer' : t.live ? 'You (speaking…)' : 'You'}
+                </span>
+                <div
+                  className={cn(
+                    'rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap',
+                    ai
+                      ? 'rounded-tl-md bg-secondary text-ink'
+                      : 'rounded-tr-md border border-[#f5d76e] bg-brand-yellow-soft text-ink',
+                    t.live && 'opacity-70',
+                  )}
+                >
+                  {t.text}
+                  {t.live && (
+                    <span
+                      className="ml-0.5 inline-block h-3.5 w-0.5 translate-y-0.5 animate-pulse bg-ink-2"
+                      aria-hidden
+                    />
+                  )}
+                </div>
+              </motion.div>
+            );
+          })}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
 }

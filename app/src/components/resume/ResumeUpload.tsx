@@ -15,6 +15,21 @@
 
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useAuth } from '@clerk/nextjs';
+import {
+  ArrowClockwise,
+  ArrowSquareOut,
+  CircleNotch,
+  FilePdf,
+  Lock,
+  UploadSimple,
+  WarningCircle,
+} from '@phosphor-icons/react';
+
+import { cn } from '@/app/src/lib/utils';
+import { Badge } from '@/app/src/components/ui/badge';
+import { Button } from '@/app/src/components/ui/button';
+import { Skeleton } from '@/app/src/components/ui/skeleton';
+import { IconTile } from '@/app/src/components/app/bits';
 import type { Resume } from '@/lib/db/schema';
 
 /** A resume as the API returns it (dates as ISO strings, plus a link to the PDF). */
@@ -213,8 +228,20 @@ export function ResumeUpload({ onComplete, existingResume }: Props) {
   // ─── Render: loading the saved resume ───
   if (state === 'loading') {
     return (
-      <div style={{ ...styles.container, ...styles.loadingBox }}>
-        <Spinner />
+      <div aria-busy="true" className="w-full">
+        <span className="sr-only">Loading your resume…</span>
+        <div className="flex items-center gap-3 rounded-2xl border bg-secondary/60 p-3">
+          <Skeleton className="size-11 rounded-xl" />
+          <div className="flex-1">
+            <Skeleton className="h-4 w-1/2" />
+            <Skeleton className="mt-1.5 h-3 w-1/3" />
+          </div>
+        </div>
+        <div className="mt-3 flex gap-1.5">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-5 w-16 rounded-full" />
+          ))}
+        </div>
       </div>
     );
   }
@@ -229,36 +256,36 @@ export function ResumeUpload({ onComplete, existingResume }: Props) {
           : 'Uploaded · analysis failed';
 
     return (
-      <div style={styles.container}>
-        <div style={styles.doneHeader}>
-          <div style={styles.fileIcon}>
-            <PdfIcon />
+      <div className="w-full space-y-3">
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border bg-secondary/60 p-3">
+          <IconTile icon={FilePdf} tint="bg-brand-orange-soft" />
+          <div className="min-w-0 flex-1 basis-40">
+            <div className="truncate text-sm font-semibold">{resume.file_name || 'Resume'}</div>
+            <div className="text-xs text-ink-3">{meta}</div>
           </div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={styles.fileName}>{resume.file_name || 'Resume'}</div>
-            <div style={styles.meta}>{meta}</div>
+          <div className="flex gap-1.5 max-sm:w-full max-sm:justify-end">
+            {resume.view_url && (
+              <Button asChild variant="ghost" size="sm">
+                <a href={resume.view_url} target="_blank" rel="noopener noreferrer">
+                  <ArrowSquareOut /> View
+                </a>
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={handleReplace}>
+              <UploadSimple /> Replace
+            </Button>
           </div>
-          {resume.view_url && (
-            <a
-              href={resume.view_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={styles.replaceBtn}
-            >
-              View
-            </a>
-          )}
-          <button onClick={handleReplace} style={styles.replaceBtn}>
-            Replace
-          </button>
         </div>
 
         {resume.status === 'processing' && (
-          <div style={{ ...styles.summaryBox, ...styles.statusRow }}>
-            <Spinner />
+          <div
+            aria-live="polite"
+            className="flex items-center gap-3 rounded-2xl bg-brand-blue-soft/60 p-3"
+          >
+            <CircleNotch weight="bold" className="size-5 shrink-0 animate-spin text-brand-blue" />
             <div>
-              <div style={styles.dropLabel}>Analyzing your resume…</div>
-              <div style={styles.dropHint}>
+              <div className="text-sm font-semibold">Analyzing your resume…</div>
+              <div className="text-xs text-ink-2">
                 Extracting text, writing a summary and listing skills. You can leave this page; it
                 keeps going.
               </div>
@@ -267,48 +294,53 @@ export function ResumeUpload({ onComplete, existingResume }: Props) {
         )}
 
         {resume.status === 'failed' && (
-          <div style={{ ...styles.summaryBox, ...styles.statusRow }}>
-            <ErrorIcon />
-            <div style={{ flex: 1 }}>
-              <div style={{ ...styles.dropLabel, color: 'var(--error, #ef4444)' }}>
+          <div
+            role="alert"
+            className="flex flex-wrap items-center gap-3 rounded-2xl bg-brand-pink-soft p-3"
+          >
+            <WarningCircle weight="fill" className="size-5 shrink-0 text-fail" />
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-semibold text-fail">
                 {resume.error || 'Analysis failed. Please retry.'}
               </div>
-              <div style={styles.dropHint}>
+              <div className="text-xs text-ink-2">
                 Your file is saved. Retry doesn&apos;t need a new upload.
               </div>
             </div>
-            <button onClick={handleRetry} disabled={retrying} style={styles.replaceBtn}>
+            <Button variant="outline" size="sm" onClick={handleRetry} disabled={retrying}>
+              {retrying ? <CircleNotch className="animate-spin" /> : <ArrowClockwise />}
               {retrying ? 'Retrying…' : 'Retry'}
-            </button>
+            </Button>
           </div>
         )}
 
         {resume.status === 'ready' && resume.summary && (
-          <div style={styles.summaryBox}>
-            <div style={styles.summaryLabel}>AI Summary</div>
-            <p style={styles.summaryText}>{resume.summary}</p>
+          <div className="rounded-2xl border p-3">
+            <div className="mb-1 text-xs font-semibold tracking-wide text-ink-3 uppercase">
+              AI Summary
+            </div>
+            <p className="text-sm text-ink-2">{resume.summary}</p>
           </div>
         )}
 
         {resume.status === 'ready' && resume.skills && resume.skills.length > 0 && (
-          <div style={styles.skillsBox}>
-            <div style={styles.summaryLabel}>Skills</div>
-            <div style={styles.skillsGrid}>
-              {resume.skills.map((skill) => (
-                <span key={skill} style={styles.skillPill}>
-                  {skill}
-                </span>
-              ))}
-            </div>
+          <div className="flex flex-wrap gap-1.5" aria-label="Skills">
+            {resume.skills.map((skill) => (
+              <Badge key={skill} variant="outline">
+                {skill}
+              </Badge>
+            ))}
           </div>
         )}
+
+        <PrivacyNote />
       </div>
     );
   }
 
   // ─── Render: Upload state ───
   return (
-    <div style={styles.container}>
+    <div className="w-full">
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -317,14 +349,18 @@ export function ResumeUpload({ onComplete, existingResume }: Props) {
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
         onClick={() => state !== 'uploading' && inputRef.current?.click()}
-        style={{
-          ...styles.dropzone,
-          borderColor: dragOver ? 'var(--accent)' : 'var(--stroke-soft)',
-          background: dragOver ? 'var(--glass-3)' : 'var(--glass-1)',
-        }}
+        className={cn(
+          'flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed px-6 py-8 text-center transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40',
+          dragOver
+            ? 'border-ink bg-brand-yellow-soft'
+            : state === 'error'
+              ? 'border-[#f9b4dc] bg-brand-pink-soft/50'
+              : 'border-input bg-secondary/40 hover:border-ink/40 hover:bg-secondary/70',
+        )}
         role="button"
         tabIndex={0}
         aria-label="Upload resume PDF"
+        aria-busy={state === 'uploading'}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') inputRef.current?.click();
         }}
@@ -333,7 +369,7 @@ export function ResumeUpload({ onComplete, existingResume }: Props) {
           ref={inputRef}
           type="file"
           accept=".pdf,application/pdf"
-          style={{ display: 'none' }}
+          className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = ''; // let the same file be picked again
@@ -343,233 +379,42 @@ export function ResumeUpload({ onComplete, existingResume }: Props) {
 
         {state === 'idle' && (
           <>
-            <UploadIcon />
-            <div style={styles.dropLabel}>
-              Drop your resume here, or <span style={styles.link}>browse</span>
+            <IconTile icon={UploadSimple} tint="bg-brand-orange-soft" />
+            <div className="mt-1 text-sm font-semibold">
+              Drop your resume here, or <span className="underline underline-offset-4">browse</span>
             </div>
-            <div style={styles.dropHint}>PDF only · 10 MB max</div>
+            <div className="text-xs text-ink-3">PDF only · 10 MB max</div>
           </>
         )}
 
         {state === 'uploading' && (
           <>
-            <Spinner />
-            <div style={styles.dropLabel}>Uploading…</div>
+            <CircleNotch weight="bold" className="size-8 animate-spin text-brand-blue" />
+            <div className="text-sm font-semibold">Uploading…</div>
           </>
         )}
 
         {state === 'error' && (
           <>
-            <ErrorIcon />
-            <div style={{ ...styles.dropLabel, color: 'var(--error, #ef4444)' }}>
+            <WarningCircle weight="fill" className="size-8 text-fail" />
+            <div role="alert" className="text-sm font-semibold text-fail">
               {error || 'Upload failed'}
             </div>
-            <div style={styles.dropHint}>Click to try again</div>
+            <div className="text-xs text-ink-3">Click to try again</div>
           </>
         )}
+      </div>
+      <div className="mt-3">
+        <PrivacyNote />
       </div>
     </div>
   );
 }
 
-/* ─── Icons ─── */
-function UploadIcon() {
+function PrivacyNote() {
   return (
-    <svg
-      width="32"
-      height="32"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="var(--muted-foreground)"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-      <polyline points="17 8 12 3 7 8" />
-      <line x1="12" y1="3" x2="12" y2="15" />
-    </svg>
+    <p className="flex items-center gap-1.5 text-xs text-ink-3">
+      <Lock weight="duotone" className="size-3.5" /> Only used for your own interviews.
+    </p>
   );
 }
-
-function PdfIcon() {
-  return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="var(--accent, #3b82f6)"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
-      <polyline points="14 2 14 8 20 8" />
-      <line x1="16" y1="13" x2="8" y2="13" />
-      <line x1="16" y1="17" x2="8" y2="17" />
-      <line x1="10" y1="9" x2="8" y2="9" />
-    </svg>
-  );
-}
-
-function ErrorIcon() {
-  return (
-    <svg
-      width="32"
-      height="32"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="var(--error, #ef4444)"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <circle cx="12" cy="12" r="10" />
-      <line x1="15" y1="9" x2="9" y2="15" />
-      <line x1="9" y1="9" x2="15" y2="15" />
-    </svg>
-  );
-}
-
-function Spinner() {
-  return (
-    <svg
-      width="28"
-      height="28"
-      viewBox="0 0 24 24"
-      fill="none"
-      style={{ animation: 'spin 1s linear infinite' }}
-    >
-      <circle cx="12" cy="12" r="10" stroke="var(--stroke-soft)" strokeWidth="2.5" />
-      <path
-        d="M12 2a10 10 0 0 1 10 10"
-        stroke="var(--accent, #3b82f6)"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-      />
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-    </svg>
-  );
-}
-
-/* ─── Styles ─── */
-const styles: Record<string, React.CSSProperties> = {
-  container: {
-    width: '100%',
-  },
-  loadingBox: {
-    display: 'flex',
-    justifyContent: 'center',
-    padding: '40px 0',
-  },
-  statusRow: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 12,
-  },
-  dropzone: {
-    border: '2px dashed',
-    borderRadius: 'var(--radius, 12px)',
-    padding: '40px 24px',
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    gap: 10,
-    cursor: 'pointer',
-    transition: 'all 0.2s ease',
-    textAlign: 'center',
-  },
-  dropLabel: {
-    fontSize: 'var(--fs-body, 14px)',
-    color: 'var(--foreground)',
-    fontWeight: 500,
-  },
-  dropHint: {
-    fontSize: 'var(--fs-xs, 12px)',
-    color: 'var(--muted-foreground)',
-  },
-  link: {
-    color: 'var(--accent, #3b82f6)',
-    textDecoration: 'underline',
-  },
-  doneHeader: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 12,
-    padding: '14px 16px',
-    background: 'var(--glass-2)',
-    border: '1px solid var(--stroke-soft)',
-    borderRadius: 'var(--radius, 12px)',
-    marginBottom: 12,
-  },
-  fileIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 8,
-    background: 'var(--glass-3)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  fileName: {
-    fontSize: 'var(--fs-body, 14px)',
-    fontWeight: 600,
-    color: 'var(--foreground)',
-  },
-  meta: {
-    fontSize: 'var(--fs-xs, 12px)',
-    color: 'var(--muted-foreground)',
-    marginTop: 2,
-  },
-  replaceBtn: {
-    fontSize: 'var(--fs-sm, 13px)',
-    color: 'var(--accent, #3b82f6)',
-    background: 'none',
-    border: 'none',
-    cursor: 'pointer',
-    fontWeight: 500,
-    padding: '4px 8px',
-  },
-  summaryBox: {
-    background: 'var(--glass-2)',
-    border: '1px solid var(--stroke-soft)',
-    borderRadius: 'var(--radius, 12px)',
-    padding: '14px 16px',
-    marginBottom: 12,
-  },
-  summaryLabel: {
-    fontSize: 'var(--fs-xs, 12px)',
-    fontWeight: 600,
-    color: 'var(--muted-foreground)',
-    textTransform: 'uppercase' as const,
-    letterSpacing: '0.04em',
-    marginBottom: 8,
-  },
-  summaryText: {
-    fontSize: 'var(--fs-sm, 13px)',
-    color: 'var(--foreground)',
-    lineHeight: 1.6,
-    margin: 0,
-  },
-  skillsBox: {
-    background: 'var(--glass-2)',
-    border: '1px solid var(--stroke-soft)',
-    borderRadius: 'var(--radius, 12px)',
-    padding: '14px 16px',
-  },
-  skillsGrid: {
-    display: 'flex',
-    flexWrap: 'wrap' as const,
-    gap: 6,
-  },
-  skillPill: {
-    fontSize: 'var(--fs-xs, 12px)',
-    padding: '4px 10px',
-    borderRadius: 999,
-    background: 'var(--glass-3)',
-    border: '1px solid var(--stroke-soft)',
-    color: 'var(--foreground)',
-    fontWeight: 500,
-  },
-};

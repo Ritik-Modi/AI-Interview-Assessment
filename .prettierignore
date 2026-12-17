@@ -25,22 +25,6 @@ drizzle/meta
 /app/api/problems/route.ts
 /app/api/resumes/upload/route.ts
 /app/coding/loading.tsx
-/app/coding/page.tsx
-/app/dashboard/loading.tsx
-/app/dashboard/page.tsx
-/app/globals.css
-/app/history/loading.tsx
-/app/history/page.tsx
-/app/interview/\[interviewId\]/feedback/page.tsx
-/app/interview/loading.tsx
-/app/interview/page.tsx
-/app/interview/session/page.tsx
-/app/loading.tsx
-/app/not-found.tsx
-/app/page.tsx
-/app/sign-in/\[\[...sign-in\]\]/page.tsx
-/app/sign-up/\[\[...sign-up\]\]/page.tsx
-/app/src/components/CodeEditor.tsx
 /app/src/components/ds/brand/brand.card.html
 /app/src/components/ds/brand/Logo.jsx
 /app/src/components/ds/core/Badge.jsx
@@ -72,3 +56,4 @@ drizzle/meta
 /postcss.config.mjs
 /proxy.ts
 /scripts/parse-github-problems.ts
+app/src/components/ui/

@@ -1,7 +1,27 @@
 'use client';
 
+// Replaces the root layout when it crashes, so it cannot use globals.css, fonts
+// or any provider. It inlines the few Paper Lab colours it needs.
 import { useEffect } from 'react';
 import * as Sentry from '@sentry/nextjs';
+
+const INK = '#1F1C18';
+const INK_2 = '#4D4943';
+const PAPER = '#FAF8F3';
+const LINE = '#E6E1D6';
+const YELLOW = '#FFD84D';
+const PINK_SOFT = '#FFE3F3';
+
+const button: React.CSSProperties = {
+  height: 40,
+  padding: '0 16px',
+  borderRadius: 12,
+  fontSize: 14,
+  fontWeight: 600,
+  fontFamily: 'inherit',
+  color: INK,
+  cursor: 'pointer',
+};
 
 export default function GlobalError({
   error,
@@ -21,107 +41,99 @@ export default function GlobalError({
         style={{
           margin: 0,
           minHeight: '100vh',
-          background: '#09090b',
+          background: PAPER,
+          color: INK,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-          padding: 24,
+          fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+          padding: 16,
+          boxSizing: 'border-box',
         }}
       >
-        <div style={{ textAlign: 'center', maxWidth: 420 }}>
+        <main
+          role="alert"
+          style={{
+            width: '100%',
+            maxWidth: 420,
+            boxSizing: 'border-box',
+            textAlign: 'center',
+            background: '#fff',
+            border: `1px solid ${LINE}`,
+            borderRadius: 24,
+            padding: '40px 24px',
+            boxShadow: '0 1px 2px rgb(31 28 24 / 0.06), 0 8px 24px rgb(31 28 24 / 0.06)',
+          }}
+        >
           <div
+            aria-hidden
             style={{
               width: 56,
               height: 56,
-              borderRadius: 14,
-              background: 'rgba(233,104,95,.15)',
-              border: '1px solid rgba(233,104,95,.32)',
-              display: 'inline-flex',
+              margin: '0 auto',
+              borderRadius: 16,
+              border: `2px solid ${INK}`,
+              background: PINK_SOFT,
+              display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: 24,
-              marginBottom: 20,
+              fontSize: 26,
+              fontWeight: 800,
             }}
           >
-            ⚠️
+            !
           </div>
-
-          <h1
-            style={{
-              fontSize: 22,
-              fontWeight: 700,
-              color: '#fafafa',
-              marginBottom: 8,
-            }}
-          >
-            Critical Error
+          <h1 style={{ fontSize: 24, fontWeight: 800, margin: '20px 0 6px' }}>
+            Something went wrong
           </h1>
-
-          <p
-            style={{
-              fontSize: 15,
-              color: '#a1a1aa',
-              marginBottom: 24,
-              lineHeight: 1.6,
-            }}
-          >
-            Something went very wrong. The application encountered an unrecoverable error.
+          <p style={{ fontSize: 14, lineHeight: 1.6, color: INK_2, margin: 0 }}>
+            The app hit an error it could not recover from. Your interviews and reports are safe.
           </p>
-
           {error.digest && (
             <p
               style={{
+                display: 'inline-block',
+                margin: '14px 0 0',
+                padding: '4px 10px',
+                borderRadius: 8,
+                background: '#F3F0E8',
+                fontFamily: 'ui-monospace, monospace',
                 fontSize: 12,
-                color: '#71717a',
-                fontFamily: 'monospace',
-                marginBottom: 20,
+                color: INK_2,
+                wordBreak: 'break-all',
               }}
             >
               Error ID: {error.digest}
             </p>
           )}
-
-          <button
-            onClick={() => unstable_retry()}
+          <div
             style={{
-              display: 'inline-flex',
-              alignItems: 'center',
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 8,
               justifyContent: 'center',
-              height: 36,
-              padding: '0 15px',
-              borderRadius: '0.65rem',
-              background: 'rgba(255,255,255,.045)',
-              border: '1px solid rgba(255,255,255,.12)',
-              color: '#fafafa',
-              fontSize: 13.5,
-              fontWeight: 500,
-              cursor: 'pointer',
-              marginRight: 10,
+              marginTop: 24,
             }}
           >
-            Try again
-          </button>
-          <button
-            onClick={() => (window.location.href = '/')}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              height: 36,
-              padding: '0 15px',
-              borderRadius: '0.65rem',
-              background: 'transparent',
-              border: '1px solid transparent',
-              color: '#fafafa',
-              fontSize: 13.5,
-              fontWeight: 500,
-              cursor: 'pointer',
-            }}
-          >
-            Go home
-          </button>
-        </div>
+            <button
+              onClick={() => unstable_retry()}
+              style={{
+                ...button,
+                background: YELLOW,
+                border: `2px solid ${INK}`,
+                boxShadow: `3px 3px 0 ${INK}`,
+              }}
+            >
+              Try again
+            </button>
+            <button
+              onClick={() => window.location.assign('/')}
+              style={{ ...button, background: 'transparent', border: '2px solid transparent' }}
+            >
+              Go home
+            </button>
+          </div>
+        </main>
       </body>
     </html>
   );

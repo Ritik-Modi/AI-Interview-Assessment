@@ -1,0 +1,780 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>InterviewAI — Design direction "Paper Lab"</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #faf8f3; /* warm paper */
+        --dot: #d8d2c4; /* dot grid */
+        --surface: #ffffff;
+        --surface-2: #f3f0e8;
+        --ink: #1f1c18; /* text + primary button */
+        --ink-2: #4d4943;
+        --ink-3: #8a857b;
+        --line: #e6e1d6;
+        --line-strong: #1f1c18;
+
+        --yellow: #ffd84d;
+        --yellow-soft: #fff1b8;
+        --pink: #ff7ac6;
+        --pink-soft: #ffe0f1;
+        --lime: #b8f25a;
+        --lime-soft: #ecfccb;
+        --blue: #5b7cff;
+        --blue-soft: #e0e7ff;
+        --violet: #9b6bff;
+        --violet-soft: #ede4ff;
+        --orange: #ff8a3d;
+        --orange-soft: #ffe6d3;
+        --teal: #2ec4b6;
+        --teal-soft: #d5f5f1;
+
+        --pass: #16a34a;
+        --warn: #d97706;
+        --fail: #dc2626;
+
+        --r-sm: 8px;
+        --r: 14px;
+        --r-lg: 20px;
+        --pop: 3px 3px 0 var(--ink); /* sticker shadow, CTAs only */
+        --soft: 0 1px 2px rgba(31, 28, 24, 0.06), 0 8px 24px rgba(31, 28, 24, 0.06);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        font:
+          15px/1.55 Inter,
+          system-ui,
+          sans-serif;
+        background-color: var(--bg);
+        background-image: radial-gradient(var(--dot) 1.1px, transparent 1.2px);
+        background-size: 22px 22px;
+      }
+      .wrap {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 40px 24px 80px;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: 'Bricolage Grotesque', Inter, sans-serif;
+        letter-spacing: -0.02em;
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(40px, 7vw, 76px);
+        line-height: 1.02;
+        font-weight: 800;
+      }
+      h2 {
+        font-size: 30px;
+        font-weight: 700;
+        margin: 64px 0 6px;
+      }
+      .sub {
+        color: var(--ink-2);
+        margin: 0 0 22px;
+      }
+      mark {
+        background: var(--yellow);
+        padding: 0 0.18em;
+        border-radius: 6px;
+        color: inherit;
+      }
+      .scribble {
+        background: linear-gradient(transparent 62%, var(--pink) 62% 90%, transparent 90%);
+      }
+      code,
+      .mono {
+        font-family: 'JetBrains Mono', monospace;
+      }
+
+      /* nav */
+      nav {
+        display: flex;
+        align-items: center;
+        gap: 22px;
+        padding: 10px 14px;
+        background: rgba(255, 255, 255, 0.8);
+        backdrop-filter: blur(8px);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        box-shadow: var(--soft);
+      }
+      .logo {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        font: 800 18px 'Bricolage Grotesque';
+      }
+      .logo i {
+        width: 26px;
+        height: 26px;
+        border-radius: 8px;
+        background: conic-gradient(
+          var(--yellow) 0 25%,
+          var(--pink) 0 50%,
+          var(--blue) 0 75%,
+          var(--lime) 0
+        );
+        border: 2px solid var(--ink);
+      }
+      nav a {
+        color: var(--ink-2);
+        text-decoration: none;
+        font-weight: 500;
+        font-size: 14px;
+      }
+      nav .sp {
+        flex: 1;
+      }
+      .kbd {
+        font: 600 11px 'JetBrains Mono';
+        border: 1px solid var(--line);
+        border-bottom-width: 2px;
+        border-radius: 6px;
+        padding: 1px 6px;
+        background: #fff;
+        color: var(--ink-2);
+      }
+
+      /* buttons */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font: 600 15px Inter;
+        padding: 12px 18px;
+        border-radius: 12px;
+        border: 2px solid var(--ink);
+        cursor: pointer;
+        transition:
+          transform 0.12s,
+          box-shadow 0.12s;
+      }
+      .btn-primary {
+        background: var(--ink);
+        color: #fff;
+        box-shadow:
+          3px 3px 0 var(--yellow),
+          3px 3px 0 2px var(--ink);
+      }
+      .btn-pop {
+        background: var(--yellow);
+        color: var(--ink);
+        box-shadow: var(--pop);
+      }
+      .btn-pop:hover,
+      .btn-primary:hover {
+        transform: translate(-1px, -1px);
+      }
+      .btn-pop:active {
+        transform: translate(2px, 2px);
+        box-shadow: 1px 1px 0 var(--ink);
+      }
+      .btn-ghost {
+        background: #fff;
+        border-color: var(--line);
+        color: var(--ink);
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 13px;
+        font-weight: 500;
+        padding: 5px 12px;
+        border-radius: 999px;
+        background: #fff;
+        border: 1px solid var(--line);
+        color: var(--ink-2);
+      }
+      .dotlive {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--pass);
+        box-shadow: 0 0 0 4px #bbf7d0;
+      }
+
+      .hero {
+        text-align: center;
+        padding: 70px 0 30px;
+      }
+      .hero p {
+        max-width: 600px;
+        margin: 18px auto 28px;
+        color: var(--ink-2);
+        font-size: 18px;
+      }
+      .row {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      .center {
+        justify-content: center;
+      }
+
+      /* swatches */
+      .sw {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+        gap: 12px;
+      }
+      .sw div {
+        border-radius: var(--r);
+        border: 1px solid var(--line);
+        overflow: hidden;
+        background: #fff;
+        font-size: 12px;
+      }
+      .sw b {
+        display: block;
+        height: 64px;
+      }
+      .sw span {
+        display: block;
+        padding: 8px 10px;
+      }
+
+      /* cards */
+      .grid {
+        display: grid;
+        gap: 16px;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--r-lg);
+        padding: 20px;
+        box-shadow: var(--soft);
+      }
+      .card h3 {
+        font-size: 19px;
+        margin: 12px 0 6px;
+      }
+      .card p {
+        margin: 0;
+        color: var(--ink-2);
+        font-size: 14px;
+      }
+      .tile {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        display: grid;
+        place-items: center;
+        font-size: 22px;
+        border: 2px solid var(--ink);
+      }
+      .sticker {
+        position: relative;
+      }
+      .sticker::after {
+        content: attr(data-tag);
+        position: absolute;
+        top: -12px;
+        right: 16px;
+        transform: rotate(4deg);
+        font: 700 12px Inter;
+        background: var(--pink);
+        border: 2px solid var(--ink);
+        border-radius: 8px;
+        padding: 2px 8px;
+      }
+
+      /* stats */
+      .stat .n {
+        font: 800 40px 'Bricolage Grotesque';
+      }
+      .stat .l {
+        color: var(--ink-3);
+        font-size: 13px;
+      }
+      .bar {
+        height: 10px;
+        border-radius: 99px;
+        background: var(--surface-2);
+        overflow: hidden;
+        border: 1px solid var(--line);
+      }
+      .bar i {
+        display: block;
+        height: 100%;
+        border-radius: 99px;
+      }
+
+      /* interview room */
+      .room {
+        display: grid;
+        grid-template-columns: 1.1fr 1fr;
+        gap: 16px;
+      }
+      @media (max-width: 760px) {
+        .room {
+          grid-template-columns: 1fr;
+        }
+      }
+      .stage {
+        background: linear-gradient(
+          160deg,
+          var(--blue-soft),
+          var(--violet-soft) 60%,
+          var(--pink-soft)
+        );
+        border: 1px solid var(--line);
+        border-radius: var(--r-lg);
+        min-height: 300px;
+        display: grid;
+        place-items: center;
+        position: relative;
+      }
+      .orb {
+        width: 150px;
+        height: 150px;
+        border-radius: 50%;
+        background:
+          radial-gradient(circle at 35% 30%, #fff 0 8%, transparent 30%),
+          conic-gradient(
+            from 200deg,
+            var(--blue),
+            var(--violet),
+            var(--pink),
+            var(--yellow),
+            var(--blue)
+          );
+        animation: breathe 3s ease-in-out infinite;
+        box-shadow: 0 20px 60px rgba(91, 124, 255, 0.35);
+      }
+      @keyframes breathe {
+        50% {
+          transform: scale(1.06);
+        }
+      }
+      .ctrl {
+        position: absolute;
+        bottom: 16px;
+        display: flex;
+        gap: 10px;
+      }
+      .round {
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        border: 2px solid var(--ink);
+        background: #fff;
+        display: grid;
+        place-items: center;
+        font-size: 18px;
+      }
+      .round.end {
+        background: var(--fail);
+        color: #fff;
+      }
+      .turn {
+        padding: 10px 14px;
+        border-radius: 14px;
+        font-size: 14px;
+        margin-bottom: 8px;
+        max-width: 90%;
+      }
+      .turn.ai {
+        background: var(--surface-2);
+      }
+      .turn.me {
+        background: var(--yellow-soft);
+        margin-left: auto;
+      }
+
+      /* code */
+      .code {
+        background: #fffdf7;
+        border: 1px solid var(--line);
+        border-radius: var(--r);
+        font: 13px/1.7 'JetBrains Mono';
+        padding: 12px 0;
+      }
+      .code div {
+        padding: 0 14px;
+      }
+      .code .ln {
+        color: var(--ink-3);
+        display: inline-block;
+        width: 24px;
+      }
+      .k {
+        color: #c026d3;
+      }
+      .s {
+        color: #16a34a;
+      }
+      .f {
+        color: #2563eb;
+      }
+      .tests {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+      }
+      .t {
+        font: 600 12px 'JetBrains Mono';
+        padding: 4px 8px;
+        border-radius: 8px;
+        border: 1.5px solid;
+      }
+      .t.ok {
+        color: var(--pass);
+        border-color: #86efac;
+        background: #f0fdf4;
+      }
+      .t.bad {
+        color: var(--fail);
+        border-color: #fca5a5;
+        background: #fef2f2;
+      }
+
+      /* problem rows */
+      .prow {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 14px;
+        border-top: 1px solid var(--line);
+        font-size: 14px;
+      }
+      .prow:first-child {
+        border-top: 0;
+      }
+      .diff {
+        font: 700 11px Inter;
+        padding: 3px 8px;
+        border-radius: 6px;
+      }
+      .prow .grow {
+        flex: 1;
+      }
+      .src {
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+
+      .note {
+        font-size: 13px;
+        color: var(--ink-3);
+        margin-top: 10px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+        background: #fff;
+        border-radius: var(--r);
+        overflow: hidden;
+        border: 1px solid var(--line);
+      }
+      td,
+      th {
+        text-align: left;
+        padding: 10px 12px;
+        border-top: 1px solid var(--line);
+        vertical-align: top;
+      }
+      th {
+        background: var(--surface-2);
+        border-top: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <nav>
+        <span class="logo"><i></i>InterviewAI</span>
+        <a href="#">Practice</a><a href="#">Interviews</a><a href="#">Problems</a
+        ><a href="#">Pricing</a>
+        <span class="sp"></span>
+        <span class="pill">Search <span class="kbd">⌘K</span></span>
+        <button class="btn btn-pop" style="padding: 8px 14px; font-size: 14px">Start free</button>
+      </nav>
+
+      <section class="hero">
+        <span class="pill"><span class="dotlive"></span>Voice mock interviews, live now</span>
+        <h1 style="margin-top: 22px">
+          Crack your <mark>next interview</mark><br />with an AI that
+          <span class="scribble">actually listens</span>.
+        </h1>
+        <p>
+          Voice interviews, real coding rounds and a plan that fixes your weak spots. Answer in
+          English or Hinglish.
+        </p>
+        <div class="row center">
+          <button class="btn btn-primary">Start a mock interview →</button>
+          <button class="btn btn-ghost">See a sample report</button>
+        </div>
+      </section>
+
+      <h2>Palette</h2>
+      <p class="sub">
+        Warm paper base with a dot grid (your screenshot, inverted to light). Ink for text and
+        primary buttons. Each skill area owns one bright colour and its soft tint.
+      </p>
+      <div class="sw">
+        <div>
+          <b
+            style="
+              background: var(--bg);
+              background-image: radial-gradient(var(--dot) 1.1px, transparent 1.2px);
+              background-size: 11px 11px;
+            "
+          ></b
+          ><span>Paper #FAF8F3<br />Dots #D8D2C4</span>
+        </div>
+        <div><b style="background: var(--ink)"></b><span>Ink #1F1C18</span></div>
+        <div>
+          <b style="background: var(--yellow)"></b><span>Yellow #FFD84D<br />CTA, highlight</span>
+        </div>
+        <div>
+          <b style="background: var(--pink)"></b><span>Pink #FF7AC6<br />DSA</span>
+        </div>
+        <div>
+          <b style="background: var(--blue)"></b><span>Blue #5B7CFF<br />Voice / AI</span>
+        </div>
+        <div>
+          <b style="background: var(--violet)"></b><span>Violet #9B6BFF<br />LLD</span>
+        </div>
+        <div>
+          <b style="background: var(--lime)"></b><span>Lime #B8F25A<br />Streak, success</span>
+        </div>
+        <div>
+          <b style="background: var(--orange)"></b><span>Orange #FF8A3D<br />Frontend</span>
+        </div>
+        <div>
+          <b style="background: var(--teal)"></b><span>Teal #2EC4B6<br />SQL / DB</span>
+        </div>
+      </div>
+
+      <h2>Type</h2>
+      <p class="sub">
+        <b>Bricolage Grotesque</b> for headings and big numbers (playful, Google Fonts, OFL).
+        <b>Inter</b> for UI and body. <b>JetBrains Mono</b> for code, keys and test output. All
+        three already load or can load through <code>next/font</code>.
+      </p>
+
+      <h2>Practice areas (dashboard cards)</h2>
+      <p class="sub">
+        White cards on the dot grid, soft shadow, a coloured icon tile with an ink border. Stickers
+        mark what is new.
+      </p>
+      <div class="grid">
+        <div class="card sticker" data-tag="NEW">
+          <div class="tile" style="background: var(--blue-soft)">🎙️</div>
+          <h3>Voice interview</h3>
+          <p>30 minutes with an AI interviewer that asks follow-ups on your resume.</p>
+        </div>
+        <div class="card">
+          <div class="tile" style="background: var(--pink-soft)">⌨️</div>
+          <h3>DSA coding round</h3>
+          <p>Solve in C++, Java, Python or JS. Hidden tests, talk-aloud hints.</p>
+        </div>
+        <div class="card">
+          <div class="tile" style="background: var(--violet-soft)">🧩</div>
+          <h3>Low-level design</h3>
+          <p>Design classes for a parking lot, then run the driver tests.</p>
+        </div>
+        <div class="card">
+          <div class="tile" style="background: var(--teal-soft)">🗄️</div>
+          <h3>SQL & DB design</h3>
+          <p>Write queries against a real sandboxed Postgres.</p>
+        </div>
+      </div>
+
+      <h2>Readiness and streak</h2>
+      <div class="grid">
+        <div class="card stat">
+          <div class="l">Readiness for SDE fresher</div>
+          <div class="n">72<span style="font-size: 20px; color: var(--ink-3)">/100</span></div>
+          <div class="bar" style="margin-top: 10px">
+            <i
+              style="width: 72%; background: linear-gradient(90deg, var(--yellow), var(--lime))"
+            ></i>
+          </div>
+        </div>
+        <div class="card stat">
+          <div class="l">Daily streak</div>
+          <div class="n">🔥 12 days</div>
+          <div class="note">Today: 1 drill + 1 review left</div>
+        </div>
+        <div class="card">
+          <div class="l" style="color: var(--ink-3); font-size: 13px">Weak spots</div>
+          <div class="row" style="margin-top: 10px">
+            <span class="pill" style="background: var(--pink-soft); border-color: #f9a8d4"
+              >Sliding window</span
+            >
+            <span class="pill" style="background: var(--violet-soft); border-color: #c4b5fd"
+              >SOLID</span
+            >
+            <span class="pill" style="background: var(--teal-soft); border-color: #5eead4"
+              >JOINs</span
+            >
+            <span class="pill" style="background: var(--orange-soft); border-color: #fdba74"
+              >Closures</span
+            >
+          </div>
+        </div>
+      </div>
+
+      <h2>Interview room</h2>
+      <p class="sub">
+        The one place we allow a big gradient: the AI orb on a soft pastel stage. The transcript
+        stays plain.
+      </p>
+      <div class="room">
+        <div class="stage">
+          <div class="orb"></div>
+          <div class="ctrl">
+            <span class="round">🎤</span><span class="round">⏸</span
+            ><span class="round end">✕</span>
+          </div>
+          <span class="pill" style="position: absolute; top: 14px; left: 14px"
+            ><span class="dotlive"></span>Listening · 12:40</span
+          >
+        </div>
+        <div class="card">
+          <div class="turn ai">
+            Your resume says you built a chat app with Socket.io. How did you handle reconnects?
+          </div>
+          <div class="turn me">
+            Basically humne client pe exponential backoff lagaya tha, aur server pe…
+          </div>
+          <div class="turn ai">
+            Good. What happens to messages sent while the client was offline?
+          </div>
+          <div class="note">Round 2 of 4 · Project deep-dive</div>
+        </div>
+      </div>
+
+      <h2>Coding round</h2>
+      <div class="room">
+        <div class="code">
+          <div>
+            <span class="ln">1</span><span class="k">def</span> <span class="f">two_sum</span>(nums,
+            target):
+          </div>
+          <div><span class="ln">2</span>&nbsp;&nbsp;seen = {}</div>
+          <div>
+            <span class="ln">3</span>&nbsp;&nbsp;<span class="k">for</span> i, x
+            <span class="k">in</span> enumerate(nums):
+          </div>
+          <div>
+            <span class="ln">4</span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="k">if</span> target - x
+            <span class="k">in</span> seen: <span class="k">return</span> [seen[target-x], i]
+          </div>
+          <div><span class="ln">5</span>&nbsp;&nbsp;&nbsp;&nbsp;seen[x] = i</div>
+        </div>
+        <div class="card">
+          <div class="row">
+            <button class="btn btn-ghost" style="padding: 8px 14px">Run</button
+            ><button class="btn btn-pop" style="padding: 8px 14px">Submit</button
+            ><span class="note" style="margin: 0">⌘ ↵ to run</span>
+          </div>
+          <div class="tests">
+            <span class="t ok">✓ 1</span><span class="t ok">✓ 2</span><span class="t ok">✓ 3</span
+            ><span class="t bad">✕ 4</span><span class="t ok">✓ 5</span>
+          </div>
+          <div class="note">
+            Test 4: expected <code>[1, 2]</code>, got <code>[0, 0]</code>. Hint 1 of 3 available.
+          </div>
+        </div>
+      </div>
+
+      <h2>Problem bank</h2>
+      <p class="sub">
+        Seeded problems open in our editor. Linked problems show metadata only and a "Solve on"
+        button (D7).
+      </p>
+      <div class="card" style="padding: 0">
+        <div class="prow">
+          <span class="diff" style="background: var(--lime-soft); color: #3f6212">EASY</span
+          ><span class="grow"
+            ><b>Merge two sorted lists</b> <span class="src">· InterviewAI original</span></span
+          ><span class="pill">Linked list</span
+          ><button class="btn btn-pop" style="padding: 6px 12px; font-size: 13px">Solve</button>
+        </div>
+        <div class="prow">
+          <span class="diff" style="background: var(--yellow-soft); color: #854d0e">MEDIUM</span
+          ><span class="grow"
+            ><b>Rotate matrix</b>
+            <span class="src">· interactive-coding-challenges (Apache-2.0)</span></span
+          ><span class="pill">Arrays</span
+          ><button class="btn btn-pop" style="padding: 6px 12px; font-size: 13px">Solve</button>
+        </div>
+        <div class="prow">
+          <span class="diff" style="background: var(--pink-soft); color: #9d174d">HARD</span
+          ><span class="grow"
+            ><b>LeetCode #42</b> <span class="src">· linked, metadata only</span></span
+          ><span class="pill">Two pointers</span
+          ><button class="btn btn-ghost" style="padding: 6px 12px; font-size: 13px">
+            Solve on LeetCode ↗
+          </button>
+        </div>
+        <div class="prow">
+          <span class="diff" style="background: var(--violet-soft); color: #5b21b6">1600</span
+          ><span class="grow"
+            ><b>Codeforces 1520D</b> <span class="src">· linked, metadata only</span></span
+          ><span class="pill">Math</span
+          ><button class="btn btn-ghost" style="padding: 6px 12px; font-size: 13px">
+            Solve on Codeforces ↗
+          </button>
+        </div>
+      </div>
+
+      <h2>Rules that keep it playful but not messy</h2>
+      <table>
+        <tr>
+          <th>Rule</th>
+          <th>Why</th>
+        </tr>
+        <tr>
+          <td>
+            Hard "sticker" shadow (3px ink offset) only on the main CTA of a screen and on badges.
+          </td>
+          <td>Gumroad-style pop works when it is rare. On every card it becomes noise.</td>
+        </tr>
+        <tr>
+          <td>One bright colour per skill area, used for its tile, chips and charts.</td>
+          <td>
+            Colour carries meaning (Jellykit's category colours), so the dashboard reads at a
+            glance.
+          </td>
+        </tr>
+        <tr>
+          <td>Dot grid on the page canvas only. Cards are solid white.</td>
+          <td>Text never sits on the pattern, so contrast stays AA.</td>
+        </tr>
+        <tr>
+          <td>Big gradient only on the voice orb and the hero.</td>
+          <td>Keeps the interview room calm and focused.</td>
+        </tr>
+        <tr>
+          <td>Yellow highlight on 1–3 words per heading.</td>
+          <td>ChaiCode and Jellykit both do this; it gives the voice without illustrations.</td>
+        </tr>
+      </table>
+    </div>
+  </body>
+</html>

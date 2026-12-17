@@ -1,95 +1,85 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Card } from '@/app/src/components/ds/core/Card';
-import { Button } from '@/app/src/components/ds/core/Button';
-import { IconButton } from '@/app/src/components/ds/core/IconButton';
-import { VoiceChip } from '@/app/src/components/ds/feedback/VoiceChip';
-import type { Evaluation, PublicTestResult } from '@/lib/coding/tests';
-import type { TestResult } from '@/lib/executor/judge';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
+import {
+  ArrowLeft,
+  BookOpenText,
+  CaretLeft,
+  CaretRight,
+  CircleNotch,
+  Desktop,
+  Lightbulb,
+  Microphone,
+  MicrophoneSlash,
+  NotePencil,
+  Sparkle,
+  Timer,
+  WarningOctagon,
+} from '@phosphor-icons/react';
+import { toast } from 'sonner';
 
-const CodeEditor = dynamic(() => import('@/app/src/components/CodeEditor'), { ssr: false });
+import { cn } from '@/app/src/lib/utils';
+import { Logo } from '@/app/src/components/app/app-shell';
+import { IconTile } from '@/app/src/components/app/bits';
+import { celebrate } from '@/app/src/components/app/celebrate';
+import { ease } from '@/app/src/components/app/motion';
+import { VoiceOrb, type OrbState } from '@/app/src/components/app/voice-orb';
+import { Button } from '@/app/src/components/ui/button';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/app/src/components/ui/dialog';
+import { ScrollArea } from '@/app/src/components/ui/scroll-area';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/app/src/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/src/components/ui/tabs';
+import { Textarea } from '@/app/src/components/ui/textarea';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/app/src/components/ui/tooltip';
+import type { Evaluation } from '@/lib/coding/tests';
+import { isLangId, LANGS, type LangId } from '../_parts/code-tint';
+import { EditorSkeleton } from '../_parts/editor-skeleton';
+import { ProblemBody, type CodingProblem } from '../_parts/problem-body';
+import {
+  chipsSettleMs,
+  ResultsPanel,
+  type ResultsView,
+  type RunOutput,
+} from '../_parts/results-panel';
 
-/* ─── Types ─── */
-interface CodingProblem {
-  id: string;
-  source: string;
-  title: string;
-  difficulty: 'easy' | 'medium' | 'hard';
-  tags: string[];
-  description: string;
-  url: string;
-  examples?: { input: string; output: string }[];
+const CodeEditor = dynamic(() => import('@/app/src/components/CodeEditor'), {
+  ssr: false,
+  loading: () => <EditorSkeleton />,
+});
+
+/* ─── Small hooks ─── */
+const DESKTOP_MQ = '(min-width: 768px)';
+function subscribeMq(cb: () => void) {
+  const m = window.matchMedia(DESKTOP_MQ);
+  m.addEventListener('change', cb);
+  return () => m.removeEventListener('change', cb);
+}
+function useIsDesktop() {
+  return useSyncExternalStore(
+    subscribeMq,
+    () => window.matchMedia(DESKTOP_MQ).matches,
+    () => true,
+  );
 }
 
-/* ─── Icons ─── */
-const MicIcon = () => (
-  <svg
-    width="18"
-    height="18"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
-    <path d="M19 10v1a7 7 0 0 1-14 0v-1" />
-    <path d="M12 18v4" />
-  </svg>
-);
-
-const StopIcon = () => (
-  <svg
-    width="18"
-    height="18"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <rect x="6" y="6" width="12" height="12" rx="2" />
-  </svg>
-);
-
-const ClockIcon = () => (
-  <svg
-    width="14"
-    height="14"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <circle cx="12" cy="13" r="8" />
-    <path d="M12 9v4l2 2" />
-    <path d="M9 2h6" />
-  </svg>
-);
-
-const ChevronIcon = ({ direction }: { direction: 'left' | 'right' }) => (
-  <svg
-    width="16"
-    height="16"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    {direction === 'left' ? <path d="M15 18l-6-6 6-6" /> : <path d="M9 18l6-6-6-6" />}
-  </svg>
-);
-
-/* ─── Timer Hook ─── */
 function useTimer() {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
@@ -101,142 +91,18 @@ function useTimer() {
   return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
 }
 
-/* ─── Difficulty Badge ─── */
-function DifficultyBadge({ difficulty }: { difficulty: string }) {
-  const colors: Record<string, { bg: string; color: string }> = {
-    easy: { bg: 'rgba(52, 211, 153, 0.15)', color: '#34d399' },
-    medium: { bg: 'rgba(251, 191, 36, 0.15)', color: '#fbbf24' },
-    hard: { bg: 'rgba(248, 113, 113, 0.15)', color: '#f87171' },
-  };
-  const c = colors[difficulty] || colors.medium;
-  return (
-    <span
-      style={{
-        fontSize: 11,
-        padding: '2px 10px',
-        borderRadius: 'var(--radius-full)',
-        background: c.bg,
-        color: c.color,
-        fontWeight: 'var(--fw-semibold)',
-        textTransform: 'capitalize',
-      }}
-    >
-      {difficulty}
-    </span>
-  );
-}
-
-/* ─── Test result row (visible tests show data; hidden show pass/fail only) ─── */
-function TestResultRow({ index, result }: { index: number; result: PublicTestResult }) {
-  const passed = result.passed;
-  return (
-    <div
-      style={{
-        marginBottom: 8,
-        padding: '6px 8px',
-        borderRadius: 'var(--radius)',
-        background: passed ? 'rgba(52,211,153,0.08)' : 'rgba(248,113,113,0.08)',
-        fontFamily: 'var(--font-mono)',
-        fontSize: 12,
-      }}
-    >
-      <div
-        style={{
-          color: passed ? '#34d399' : '#f87171',
-          fontSize: 11,
-          fontWeight: 'var(--fw-semibold)',
-          marginBottom: 2,
-        }}
-      >
-        {passed ? '✓' : '✗'} {result.hidden ? 'Hidden test' : 'Test'} {index + 1}
-        {!passed && ` · ${result.status.replace('_', ' ')}`}
-      </div>
-      {!result.hidden && (
-        <>
-          <div style={{ color: 'var(--muted-foreground)' }}>Input: {result.input}</div>
-          <div style={{ color: 'var(--muted-foreground)' }}>Expected: {result.expected}</div>
-          <div style={{ color: passed ? 'var(--muted-foreground)' : '#f87171' }}>
-            Got: {result.actual || '(no output)'}
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-/* ─── Evaluation (score from the tests; notes from the AI) ─── */
-function EvaluationCard({ evaluation }: { evaluation: Evaluation }) {
-  const { score, judge, notes } = evaluation;
-  return (
-    <Card padding={14} style={{ marginTop: 16 }}>
-      <div
-        style={{
-          fontSize: 12,
-          fontWeight: 'var(--fw-semibold)',
-          color: 'var(--foreground)',
-          marginBottom: 10,
-        }}
-      >
-        {score === null ? 'Evaluation' : `Evaluation — Score: ${score}/100`}
-      </div>
-      {judge && (
-        <div style={{ marginBottom: 10 }}>
-          <div
-            style={{
-              fontSize: 12,
-              color: judge.allPassed ? '#34d399' : '#f87171',
-              marginBottom: 6,
-            }}
-          >
-            {judge.compileError
-              ? 'Compile error'
-              : `All tests: ${judge.testsPassed}/${judge.testsTotal} passed (${judge.hiddenTotal} hidden)`}
-          </div>
-          {judge.testResults.map((tr, i) => (
-            <TestResultRow key={i} index={i} result={tr} />
-          ))}
-        </div>
-      )}
-      {notes ? (
-        <div style={{ fontSize: 13, color: 'var(--muted-foreground)', lineHeight: 1.6 }}>
-          <div>
-            <strong>Time:</strong> {notes.timeComplexity} · <strong>Space:</strong>{' '}
-            {notes.spaceComplexity}
-          </div>
-          <div>
-            <strong>Code Quality:</strong> {notes.codeQuality}
-          </div>
-          {notes.suggestions.length > 0 && (
-            <div style={{ marginTop: 8 }}>
-              <strong>Suggestions:</strong>
-              <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
-                {notes.suggestions.map((s, i) => (
-                  <li key={i} style={{ marginBottom: 2 }}>
-                    {s}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      ) : (
-        <div style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>
-          AI review notes are unavailable right now.
-        </div>
-      )}
-    </Card>
-  );
-}
-
 export default function CodingSessionPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const desktop = useIsDesktop();
   const time = useTimer();
   const [micActive, setMicActive] = useState(true);
+  const [endOpen, setEndOpen] = useState(false);
   const interviewId = searchParams.get('interviewId');
 
   const difficulty = (searchParams.get('difficulty') || 'medium') as 'easy' | 'medium' | 'hard';
   const useResume = searchParams.get('useResume') === '1';
+  const langParam = searchParams.get('language');
 
   async function endSession() {
     if (interviewId) {
@@ -255,24 +121,20 @@ export default function CodingSessionPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [code, setCode] = useState('');
-  const [language, setLanguage] = useState('python');
-  const [runOutput, setRunOutput] = useState<{
-    stdout: string;
-    stderr: string;
-    exitCode?: number;
-    testResults?: TestResult[];
-    testsPassed?: number;
-    testsTotal?: number;
-    allPassed?: boolean;
-  } | null>(null);
+  const [language, setLanguage] = useState<LangId>(isLangId(langParam) ? langParam : 'python');
+  const [runOutput, setRunOutput] = useState<RunOutput | null>(null);
   const [running, setRunning] = useState(false);
-  const [hint, setHint] = useState<string | null>(null);
+  const [hints, setHints] = useState<string[]>([]);
   const [hintLoading, setHintLoading] = useState(false);
   const [evaluation, setEvaluation] = useState<Evaluation | null>(null);
   const [evalError, setEvalError] = useState<string | null>(null);
   const [evalLoading, setEvalLoading] = useState(false);
+  const [view, setView] = useState<ResultsView>('idle');
+  const [tab, setTab] = useState('problem');
+  const [notes, setNotes] = useState('');
 
   const currentProblem = problems[currentIndex] ?? null;
+  const hint = hints.at(-1) ?? null;
 
   useEffect(() => {
     async function fetchProblems() {
@@ -300,10 +162,12 @@ export default function CodingSessionPage() {
     if (index === currentIndex) return;
     setCurrentIndex(index);
     setCode('');
-    setHint(null);
+    setHints([]);
     setEvaluation(null);
     setEvalError(null);
     setRunOutput(null);
+    setView('idle');
+    setTab('problem');
   }
 
   const requestHint = useCallback(async () => {
@@ -321,7 +185,7 @@ export default function CodingSessionPage() {
       });
       if (res.ok) {
         const data = await res.json();
-        setHint(data.hint);
+        if (typeof data.hint === 'string') setHints((h) => [...h, data.hint]);
       }
     } catch {
       // silent failure for hints
@@ -331,9 +195,10 @@ export default function CodingSessionPage() {
   }, [currentProblem, code, hint, hintLoading]);
 
   const runCode = useCallback(async () => {
-    if (!currentProblem || running) return;
+    if (!currentProblem || running || evalLoading) return;
     setRunning(true);
     setRunOutput(null);
+    setView('run');
     try {
       const res = await fetch('/api/problems/execute', {
         method: 'POST',
@@ -350,19 +215,24 @@ export default function CodingSessionPage() {
         setRunOutput(data);
       } else {
         const err = await res.json().catch(() => ({ error: 'Execution failed' }));
-        setRunOutput({ stdout: '', stderr: err.error || 'Execution failed' });
+        setRunOutput({ stdout: '', stderr: err.error || 'Execution failed', failed: 'server' });
       }
     } catch {
-      setRunOutput({ stdout: '', stderr: 'Network error — could not reach execution server' });
+      setRunOutput({
+        stdout: '',
+        stderr: 'Network error — could not reach execution server',
+        failed: 'network',
+      });
     } finally {
       setRunning(false);
     }
-  }, [currentProblem, code, language, interviewId, running]);
+  }, [currentProblem, code, language, interviewId, running, evalLoading]);
 
   const submitCode = useCallback(async () => {
-    if (!currentProblem || evalLoading) return;
+    if (!currentProblem || evalLoading || running) return;
     setEvalLoading(true);
     setEvalError(null);
+    setView('submit');
     try {
       const res = await fetch('/api/problems/evaluate', {
         method: 'POST',
@@ -376,7 +246,18 @@ export default function CodingSessionPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        setEvaluation(data.evaluation);
+        const ev: Evaluation = data.evaluation;
+        setEvaluation(ev);
+        const j = ev?.judge;
+        // Celebrate real wins only: every test, hidden ones included, passed.
+        if (j && j.allPassed && !j.compileError && j.testsTotal > 0) {
+          window.setTimeout(() => {
+            celebrate();
+            toast.success(`All ${j.testsTotal} tests passed`, {
+              description: 'Nice work. Your review is ready below.',
+            });
+          }, chipsSettleMs(j.testResults.length));
+        }
       } else {
         setEvaluation(null);
         setEvalError(data.error || 'Evaluation failed');
@@ -386,444 +267,419 @@ export default function CodingSessionPage() {
     } finally {
       setEvalLoading(false);
     }
-  }, [currentProblem, code, language, interviewId, evalLoading]);
+  }, [currentProblem, code, language, interviewId, evalLoading, running]);
+
+  // Cmd/Ctrl + Enter outside the editor too.
+  useEffect(() => {
+    if (!desktop) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        runCode();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [desktop, runCode]);
+
+  if (!desktop) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <SmallScreenNotice problem={currentProblem} loading={loading} />
+      </MotionConfig>
+    );
+  }
 
   if (loading) {
     return (
-      <div
-        style={{
-          minHeight: '100vh',
-          background: 'var(--bg)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <div style={{ textAlign: 'center' }}>
-          <div
-            style={{
-              fontSize: 16,
-              fontWeight: 'var(--fw-semibold)',
-              color: 'var(--foreground)',
-              marginBottom: 8,
-            }}
-          >
-            Loading problems...
-          </div>
-          <div style={{ fontSize: 13, color: 'var(--muted-foreground)' }}>
-            Selecting problems based on your profile
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (error || problems.length === 0) {
-    return (
-      <div
-        style={{
-          minHeight: '100vh',
-          background: 'var(--bg)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <div style={{ textAlign: 'center', maxWidth: 400 }}>
-          <div
-            style={{
-              fontSize: 16,
-              fontWeight: 'var(--fw-semibold)',
-              color: 'var(--foreground)',
-              marginBottom: 8,
-            }}
-          >
-            {error || 'No problems available'}
-          </div>
-          <Button variant="ghost" size="md" onClick={() => router.push('/coding')}>
-            Go back
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg)', position: 'relative' }}>
-      <div
-        aria-hidden="true"
-        style={{
-          position: 'fixed',
-          inset: 0,
-          zIndex: 0,
-          pointerEvents: 'none',
-          background: 'var(--page-glow)',
-        }}
-      />
-
-      {/* ─── Top Bar ─── */}
-      <nav
-        style={{
-          position: 'relative',
-          zIndex: 10,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '12px 24px',
-          borderBottom: '1px solid var(--stroke-soft)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <VoiceChip kind="speaking" label="AI Interviewer" />
-          <VoiceChip kind="mic" />
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              fontSize: 13,
-              fontWeight: 'var(--fw-medium)',
-              color: 'var(--muted-foreground)',
-            }}
-          >
-            <ClockIcon />
-            {time}
-          </span>
-          <IconButton
-            shape="circle"
-            size={36}
-            active={micActive}
-            title="Mic"
-            onClick={() => setMicActive((v) => !v)}
-          >
-            <MicIcon />
-          </IconButton>
-          <IconButton
-            shape="circle"
-            size={36}
-            variant="danger"
-            title="End interview"
-            onClick={endSession}
-          >
-            <StopIcon />
-          </IconButton>
-          <Button variant="danger" size="sm" onClick={endSession}>
-            End
-          </Button>
-        </div>
-      </nav>
-
-      {/* ─── Main Stage ─── */}
-      <main
-        style={{
-          position: 'relative',
-          zIndex: 2,
-          height: 'calc(100vh - 57px)',
-          display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
-          gap: 0,
-        }}
-      >
-        {/* Left: Problem Description */}
-        <div
-          style={{
-            borderRight: '1px solid var(--stroke-soft)',
-            padding: '24px',
-            overflowY: 'auto',
-          }}
-        >
-          {/* Problem navigation */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              marginBottom: 16,
-            }}
-          >
-            <div
-              style={{
-                fontSize: 11,
-                fontWeight: 'var(--fw-semibold)',
-                color: 'var(--muted-foreground)',
-                letterSpacing: '0.05em',
-                textTransform: 'uppercase',
-              }}
-            >
-              Problem {currentIndex + 1} of {problems.length}
-            </div>
-            <div style={{ display: 'flex', gap: 4 }}>
-              <IconButton
-                shape="circle"
-                size={28}
-                title="Previous problem"
-                onClick={() => goToProblem(Math.max(0, currentIndex - 1))}
-                style={{ opacity: currentIndex === 0 ? 0.3 : 1 }}
-              >
-                <ChevronIcon direction="left" />
-              </IconButton>
-              <IconButton
-                shape="circle"
-                size={28}
-                title="Next problem"
-                onClick={() => goToProblem(Math.min(problems.length - 1, currentIndex + 1))}
-                style={{ opacity: currentIndex === problems.length - 1 ? 0.3 : 1 }}
-              >
-                <ChevronIcon direction="right" />
-              </IconButton>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-            <h2
-              style={{
-                fontSize: 'var(--fs-h2)',
-                fontWeight: 'var(--fw-bold)',
-                color: 'var(--foreground)',
-              }}
-            >
-              {currentProblem.title}
-            </h2>
-            <DifficultyBadge difficulty={currentProblem.difficulty} />
-          </div>
-
-          {currentProblem.tags.length > 0 && (
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16 }}>
-              {currentProblem.tags.slice(0, 5).map((tag) => (
-                <span
-                  key={tag}
-                  style={{
-                    fontSize: 11,
-                    padding: '2px 8px',
-                    borderRadius: 'var(--radius-full)',
-                    background: 'var(--glass-3)',
-                    color: 'var(--muted-foreground)',
-                  }}
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-          )}
-
-          <div
-            style={{
-              fontSize: 14,
-              color: 'var(--muted-foreground)',
-              lineHeight: 1.7,
-              marginBottom: 20,
-              whiteSpace: 'pre-wrap',
-            }}
-          >
-            {currentProblem.description ||
-              'No description available. Visit the problem link for full details.'}
-          </div>
-
-          {currentProblem.examples && currentProblem.examples.length > 0 && (
-            <div style={{ marginBottom: 20 }}>
-              {currentProblem.examples.map((ex, i) => (
-                <div key={i} style={{ marginBottom: 12 }}>
-                  <div
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 'var(--fw-semibold)',
-                      color: 'var(--foreground)',
-                      marginBottom: 8,
-                    }}
-                  >
-                    Example {i + 1}:
-                  </div>
-                  <div
-                    style={{
-                      background: 'var(--glass-3)',
-                      borderRadius: 'var(--radius)',
-                      padding: '12px 14px',
-                      fontFamily: 'var(--font-mono)',
-                      fontSize: 12.5,
-                      lineHeight: 1.7,
-                      color: 'var(--foreground)',
-                    }}
-                  >
-                    <div>
-                      <span style={{ color: 'var(--muted-foreground)' }}>Input:</span> {ex.input}
-                    </div>
-                    <div>
-                      <span style={{ color: 'var(--muted-foreground)' }}>Output:</span> {ex.output}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {currentProblem.url && (
-            <a
-              href={currentProblem.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{ fontSize: 12, color: 'var(--info)', textDecoration: 'none' }}
-            >
-              View original problem ↗
-            </a>
-          )}
-
-          {/* AI Hint */}
-          <Card padding={14} style={{ marginTop: 20 }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: 6,
-              }}
-            >
-              <div style={{ fontSize: 12, fontWeight: 'var(--fw-semibold)', color: 'var(--info)' }}>
-                💡 AI Hint
-              </div>
-              <Button variant="ghost" size="sm" onClick={requestHint} style={{ fontSize: 11 }}>
-                {hintLoading ? 'Thinking...' : hint ? 'More help' : 'Get hint'}
-              </Button>
-            </div>
-            <p style={{ fontSize: 13, color: 'var(--muted-foreground)', lineHeight: 1.5 }}>
-              {hint || 'Click "Get hint" for a nudge in the right direction.'}
-            </p>
-          </Card>
-
-          {/* Evaluation Results */}
-          {evalError && (
-            <Card padding={14} style={{ marginTop: 16 }}>
-              <div style={{ fontSize: 13, color: '#f87171' }}>{evalError}</div>
-            </Card>
-          )}
-          {evaluation && <EvaluationCard evaluation={evaluation} />}
-        </div>
-
-        {/* Right: Code Editor */}
-        <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-          <div
-            style={{
-              padding: '10px 16px',
-              borderBottom: '1px solid var(--stroke-soft)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span
-                style={{ fontSize: 12, fontWeight: 'var(--fw-medium)', color: 'var(--foreground)' }}
-              >
-                solution
-              </span>
-              <select
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
-                style={{
-                  fontSize: 11,
-                  padding: '2px 8px',
-                  borderRadius: 'var(--radius-full)',
-                  background: 'var(--glass-3)',
-                  color: 'var(--muted-foreground)',
-                  border: '1px solid var(--stroke-soft)',
-                  cursor: 'pointer',
-                  outline: 'none',
-                }}
-              >
-                {['python', 'javascript', 'java', 'cpp'].map((lang) => (
-                  <option key={lang} value={lang}>
-                    {lang}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
-            <CodeEditor value={code} onChange={setCode} language={language} />
-          </div>
-
-          {/* Output Panel */}
-          {runOutput && (
-            <div
-              style={{
-                maxHeight: 200,
-                overflowY: 'auto',
-                borderTop: '1px solid var(--stroke-soft)',
-                background: 'var(--glass-2)',
-                padding: '10px 16px',
-                fontFamily: 'var(--font-mono)',
-                fontSize: 12,
-                lineHeight: 1.6,
-              }}
-            >
-              {runOutput.testResults && runOutput.testResults.length > 0 ? (
-                <div>
-                  <div
-                    style={{
-                      fontSize: 11,
-                      fontWeight: 'var(--fw-semibold)',
-                      color: runOutput.allPassed ? '#34d399' : '#f87171',
-                      marginBottom: 8,
-                    }}
-                  >
-                    Tests: {runOutput.testsPassed}/{runOutput.testsTotal} passed
-                  </div>
-                  {runOutput.testResults.map((tr, i) => (
-                    <TestResultRow key={i} index={i} result={{ hidden: false, ...tr }} />
-                  ))}
-                </div>
-              ) : (
-                <div>
-                  {runOutput.stdout && (
-                    <div style={{ color: 'var(--foreground)', whiteSpace: 'pre-wrap' }}>
-                      {runOutput.stdout}
-                    </div>
-                  )}
-                  {runOutput.stderr && (
-                    <div
-                      style={{
-                        color: '#f87171',
-                        whiteSpace: 'pre-wrap',
-                        marginTop: runOutput.stdout ? 6 : 0,
-                      }}
-                    >
-                      {runOutput.stderr}
-                    </div>
-                  )}
-                  {!runOutput.stdout && !runOutput.stderr && (
-                    <div style={{ color: 'var(--muted-foreground)' }}>(no output)</div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          <div
-            style={{
-              padding: '10px 16px',
-              borderTop: '1px solid var(--stroke-soft)',
-              display: 'flex',
-              justifyContent: 'flex-end',
-              gap: 8,
-            }}
-          >
-            <Button variant="ghost" size="sm" onClick={runCode}>
-              {running ? 'Running...' : 'Run'}
-            </Button>
-            <Button variant="primary" size="sm" onClick={submitCode}>
-              {evalLoading ? 'Evaluating...' : 'Submit'}
-            </Button>
-          </div>
+      <main className="grid min-h-screen place-items-center px-4">
+        <div className="flex flex-col items-center text-center">
+          <VoiceOrb state="thinking" className="size-20" />
+          <div className="mt-5 font-display text-lg font-bold">Loading problems...</div>
+          <div className="mt-1 text-sm text-ink-3">Selecting problems based on your profile</div>
         </div>
       </main>
+    );
+  }
 
-      <style>{`
-        @media (max-width: 820px) {
-          main { grid-template-columns: 1fr !important; }
-        }
-      `}</style>
-    </div>
+  if (error || problems.length === 0 || !currentProblem) {
+    return (
+      <main className="grid min-h-screen place-items-center px-4">
+        <div className="flex max-w-sm flex-col items-center rounded-3xl border bg-card p-8 text-center shadow-soft">
+          <IconTile icon={WarningOctagon} tint="bg-brand-pink-soft" size="lg" />
+          <h1 className="mt-4 font-display text-xl font-bold">
+            {error || 'No problems available'}
+          </h1>
+          <p className="mt-1 text-sm text-ink-2">Go back and try starting the round again.</p>
+          <Button variant="outline" className="mt-5" onClick={() => router.push('/coding')}>
+            <ArrowLeft weight="bold" /> Go back
+          </Button>
+        </div>
+      </main>
+    );
+  }
+
+  const orb: OrbState = !micActive
+    ? 'idle'
+    : running || evalLoading || hintLoading
+      ? 'thinking'
+      : 'listening';
+  const orbLabel = !micActive ? 'Mic off' : orb === 'thinking' ? 'Thinking' : 'Mic on';
+  const file = LANGS.find((l) => l.id === language)?.file ?? 'solution.py';
+  const tabs = [
+    { v: 'problem', label: 'Problem', icon: BookOpenText },
+    { v: 'hints', label: 'Hints', icon: Lightbulb },
+    { v: 'notes', label: 'Notes', icon: NotePencil },
+  ];
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="flex h-screen flex-col overflow-hidden">
+        {/* ─── Top bar ─── */}
+        <header className="z-20 flex h-14 shrink-0 items-center gap-3 border-b bg-card/90 px-4 backdrop-blur">
+          <Link href="/dashboard" className="flex items-center gap-2" aria-label="InterviewAI home">
+            <Logo />
+            <span className="hidden font-display text-lg font-extrabold xl:inline">
+              InterviewAI
+            </span>
+          </Link>
+          <span className="h-6 w-px bg-line" />
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              title="Previous problem"
+              aria-label="Previous problem"
+              disabled={currentIndex === 0}
+              onClick={() => goToProblem(Math.max(0, currentIndex - 1))}
+            >
+              <CaretLeft weight="bold" />
+            </Button>
+            <span className="min-w-28 text-center text-sm font-semibold">
+              Problem {currentIndex + 1}{' '}
+              <span className="font-normal text-ink-3">of {problems.length}</span>
+            </span>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              title="Next problem"
+              aria-label="Next problem"
+              disabled={currentIndex === problems.length - 1}
+              onClick={() => goToProblem(Math.min(problems.length - 1, currentIndex + 1))}
+            >
+              <CaretRight weight="bold" />
+            </Button>
+          </div>
+
+          <span
+            className="flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 font-mono text-sm font-semibold tabular-nums"
+            aria-label="Time elapsed"
+          >
+            <Timer weight="duotone" className="size-4 text-brand-pink" />
+            {time}
+          </span>
+
+          <div className="ml-auto flex items-center gap-2">
+            <Select value={language} onValueChange={(v) => isLangId(v) && setLanguage(v)}>
+              <SelectTrigger size="sm" className="w-32 bg-card" aria-label="Language">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {LANGS.map((l) => (
+                  <SelectItem key={l.id} value={l.id}>
+                    {l.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <div className="flex items-center gap-2 rounded-full border bg-card py-1 pr-3 pl-1">
+              <VoiceOrb state={orb} className="size-9" />
+              <div className="leading-tight">
+                <div className="text-xs font-semibold">AI Interviewer</div>
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={orbLabel}
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.18 }}
+                    className={cn('text-[11px]', micActive ? 'text-ink-3' : 'text-fail')}
+                  >
+                    {orbLabel}
+                  </motion.div>
+                </AnimatePresence>
+              </div>
+            </div>
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  aria-pressed={!micActive}
+                  aria-label={micActive ? 'Mute mic' : 'Unmute mic'}
+                  onClick={() => {
+                    setMicActive((m) => !m);
+                    toast(micActive ? 'Mic muted' : 'Mic on');
+                  }}
+                  className={cn(
+                    !micActive && 'border-fail/40 bg-[#fde8e8] text-fail hover:bg-[#fbdada]',
+                  )}
+                >
+                  {micActive ? <Microphone weight="duotone" /> : <MicrophoneSlash weight="bold" />}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{micActive ? 'Mute mic' : 'Unmute mic'}</TooltipContent>
+            </Tooltip>
+
+            <Button variant="destructive" size="sm" onClick={() => setEndOpen(true)}>
+              End interview
+            </Button>
+          </div>
+        </header>
+
+        <div className="grid min-h-0 flex-1 grid-cols-[38%_1fr]">
+          {/* ─── Left: problem / hints / notes ─── */}
+          <section className="flex min-h-0 flex-col border-r bg-card">
+            <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-0">
+              <TabsList
+                variant="line"
+                className="h-12 w-full justify-start gap-1 rounded-none border-b px-3"
+              >
+                {tabs.map((t) => (
+                  <TabsTrigger
+                    key={t.v}
+                    value={t.v}
+                    className="relative h-full flex-none px-3 after:hidden data-[state=active]:text-ink"
+                  >
+                    <t.icon weight={tab === t.v ? 'fill' : 'duotone'} />
+                    {t.label}
+                    {t.v === 'hints' && hints.length > 0 && (
+                      <span className="rounded-full bg-brand-yellow px-1.5 text-[10px] font-bold text-ink">
+                        {hints.length}
+                      </span>
+                    )}
+                    {tab === t.v && (
+                      <motion.span
+                        layoutId="ide-tab"
+                        className="absolute inset-x-2 -bottom-px h-[3px] rounded-full bg-ink"
+                        transition={{ type: 'spring', stiffness: 500, damping: 40 }}
+                      />
+                    )}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+
+              <TabsContent value="problem" className="min-h-0 flex-1">
+                <ScrollArea className="h-full">
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={currentProblem.id}
+                      initial={{ opacity: 0, x: 12 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: -12 }}
+                      transition={{ duration: 0.25, ease }}
+                      className="p-6"
+                    >
+                      <ProblemBody problem={currentProblem} />
+                    </motion.div>
+                  </AnimatePresence>
+                </ScrollArea>
+              </TabsContent>
+
+              <TabsContent value="hints" className="min-h-0 flex-1">
+                <ScrollArea className="h-full">
+                  <div className="p-6">
+                    <h3 className="font-display text-lg font-bold">Stuck? Ask for a nudge.</h3>
+                    <p className="mt-1 text-sm text-ink-2">
+                      The AI reads your current code and gives a hint. Each one gets more specific.
+                    </p>
+                    <div className="mt-5 space-y-3">
+                      <AnimatePresence initial={false}>
+                        {hints.map((h, i) => (
+                          <motion.div
+                            key={`${currentProblem.id}-${i}`}
+                            initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            transition={{ duration: 0.35, ease }}
+                            className="rounded-2xl border border-[#f5d76e] bg-brand-yellow-soft p-4"
+                          >
+                            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#7a5b00]">
+                              <Lightbulb weight="fill" className="size-4" /> Hint {i + 1}
+                            </div>
+                            <p className="mt-1.5 text-sm whitespace-pre-wrap text-ink">{h}</p>
+                          </motion.div>
+                        ))}
+                      </AnimatePresence>
+                    </div>
+                    <Button
+                      variant={hints.length === 0 ? 'default' : 'outline'}
+                      className="mt-4"
+                      onClick={requestHint}
+                      disabled={hintLoading}
+                    >
+                      {hintLoading ? (
+                        <>
+                          <CircleNotch weight="bold" className="animate-spin" /> Thinking...
+                        </>
+                      ) : hints.length === 0 ? (
+                        <>
+                          <Lightbulb weight="duotone" /> Get hint
+                        </>
+                      ) : (
+                        <>
+                          <Sparkle weight="duotone" /> More help
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </ScrollArea>
+              </TabsContent>
+
+              <TabsContent value="notes" className="flex min-h-0 flex-1 flex-col p-6">
+                <h3 className="font-display text-lg font-bold">Scratch notes</h3>
+                <p className="mt-1 text-sm text-ink-2">
+                  Only you see these, and they are not saved. Jot edge cases before you code.
+                </p>
+                <Textarea
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder={'e.g. empty input\nnegative numbers\nduplicates'}
+                  className="mt-4 min-h-0 flex-1 resize-none bg-paper/60 font-mono text-sm"
+                  aria-label="Scratch notes"
+                />
+              </TabsContent>
+            </Tabs>
+          </section>
+
+          {/* ─── Right: editor + results ─── */}
+          <section className="flex min-h-0 flex-col bg-paper">
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="flex h-10 shrink-0 items-end gap-2 border-b bg-secondary/70 px-3">
+                <span className="-mb-px rounded-t-lg border border-b-[#FFFDF7] bg-[#FFFDF7] px-3 py-1.5 font-mono text-xs font-medium">
+                  {file}
+                </span>
+                <span className="mb-2.5 ml-auto text-xs text-ink-3">stdin → stdout</span>
+              </div>
+              <div className="min-h-0 flex-1">
+                <CodeEditor
+                  value={code}
+                  onChange={setCode}
+                  language={language}
+                  onRun={runCode}
+                  loading={<EditorSkeleton />}
+                />
+              </div>
+            </div>
+
+            <ResultsPanel
+              view={view}
+              running={running}
+              evaluating={evalLoading}
+              runOutput={runOutput}
+              evaluation={evaluation}
+              evalError={evalError}
+              onRun={runCode}
+              onSubmit={submitCode}
+            />
+          </section>
+        </div>
+
+        <Dialog open={endOpen} onOpenChange={setEndOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="font-display text-xl">End the round now?</DialogTitle>
+              <DialogDescription>
+                We will mark this round as completed and take you back to the dashboard. You cannot
+                come back to it.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button variant="outline">Keep going</Button>
+              </DialogClose>
+              <Button variant="destructive" onClick={endSession}>
+                End interview
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
+    </MotionConfig>
+  );
+}
+
+/* ─── Below md: friendly notice ─── */
+function SmallScreenNotice({
+  problem,
+  loading,
+}: {
+  problem: CodingProblem | null;
+  loading: boolean;
+}) {
+  const [reading, setReading] = useState(false);
+  return (
+    <main className="mx-auto flex min-h-screen max-w-md flex-col px-4 py-6">
+      <Link href="/dashboard" className="flex items-center gap-2">
+        <Logo />
+        <span className="font-display text-lg font-extrabold">InterviewAI</span>
+      </Link>
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, ease }}
+        className="mt-10 rounded-3xl border bg-card p-6 text-center shadow-soft"
+      >
+        <motion.div
+          className="mx-auto w-fit"
+          animate={{ y: [0, -6, 0] }}
+          transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
+        >
+          <IconTile icon={Desktop} tint="bg-brand-pink-soft" size="lg" />
+        </motion.div>
+        <h1 className="mt-4 font-display text-2xl font-bold">Grab a bigger screen</h1>
+        <p className="mt-2 text-ink-2">
+          The coding round needs a bigger screen. Open it on a laptop or desktop.
+        </p>
+        <div className="mt-6 flex flex-col gap-2">
+          <Button asChild variant="pop" size="lg">
+            <Link href="/dashboard">
+              <ArrowLeft weight="bold" /> Back to dashboard
+            </Link>
+          </Button>
+          <Button
+            variant="outline"
+            size="lg"
+            onClick={() => setReading((r) => !r)}
+            aria-expanded={reading}
+            disabled={!problem}
+          >
+            {loading ? (
+              <CircleNotch weight="bold" className="animate-spin" />
+            ) : (
+              <BookOpenText weight="duotone" />
+            )}{' '}
+            {reading ? 'Hide the problem' : 'Read the problem first'}
+          </Button>
+        </div>
+      </motion.div>
+
+      <AnimatePresence initial={false}>
+        {reading && problem && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.35, ease }}
+            className="overflow-hidden"
+          >
+            <div className="mt-4 rounded-3xl border bg-card p-5 shadow-soft">
+              <ProblemBody problem={problem} />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </main>
   );
 }

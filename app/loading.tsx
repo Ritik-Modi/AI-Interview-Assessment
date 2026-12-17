@@ -1,61 +1,14 @@
+import { Logo } from '@/app/src/components/app/app-shell';
+
 export default function Loading() {
   return (
     <div
-      style={{
-        minHeight: '100vh',
-        background: 'var(--bg)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        position: 'relative',
-      }}
+      aria-busy="true"
+      aria-live="polite"
+      className="flex min-h-screen flex-col items-center justify-center gap-4"
     >
-      {/* Ambient glow */}
-      <div
-        aria-hidden="true"
-        style={{
-          position: 'fixed',
-          inset: 0,
-          background: 'var(--page-glow)',
-          pointerEvents: 'none',
-        }}
-      />
-
-      {/* Spinner */}
-      <div
-        style={{
-          position: 'relative',
-          zIndex: 1,
-          display: 'flex',
-          flexDirection: 'column' as const,
-          alignItems: 'center',
-          gap: 16,
-        }}
-      >
-        <div
-          style={{
-            width: 36,
-            height: 36,
-            borderRadius: '50%',
-            border: '3px solid var(--stroke-soft)',
-            borderTopColor: 'var(--accent-blue)',
-            animation: 'spin 0.8s linear infinite',
-          }}
-        />
-        <span
-          style={{
-            fontSize: 13,
-            color: 'var(--muted-foreground)',
-          }}
-        >
-          Loading…
-        </span>
-        <style>{`
-          @keyframes spin {
-            to { transform: rotate(360deg); }
-          }
-        `}</style>
-      </div>
+      <Logo className="size-10 animate-spin [animation-duration:1.6s] motion-reduce:animate-none" />
+      <span className="text-sm text-ink-3">Loading…</span>
     </div>
-  )
+  );
 }
