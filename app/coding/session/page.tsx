@@ -137,6 +137,14 @@ export default function CodingSessionPage() {
   const hint = hints.at(-1) ?? null;
 
   useEffect(() => {
+    // The round never started, so remove its interview row; otherwise it shows
+    // in history as an empty "in progress" session. The server only deletes a
+    // session with no turns, submissions or feedback.
+    function discardEmptySession() {
+      if (!interviewId) return;
+      fetch(`/api/interviews/${interviewId}`, { method: 'DELETE', keepalive: true }).catch(() => {});
+    }
+
     async function fetchProblems() {
       try {
         const res = await fetch('/api/problems/select', {
@@ -148,14 +156,16 @@ export default function CodingSessionPage() {
         if (!res.ok) throw new Error('Failed to load problems');
         const data = await res.json();
         setProblems(data.problems);
+        if (data.problems.length === 0) discardEmptySession();
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load problems');
+        discardEmptySession();
       } finally {
         setLoading(false);
       }
     }
     fetchProblems();
-  }, [difficulty, useResume]);
+  }, [difficulty, useResume, interviewId]);
 
   // Switching problems clears the editor and the previous results.
   function goToProblem(index: number) {

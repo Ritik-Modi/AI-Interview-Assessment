@@ -53,6 +53,29 @@ export async function listInterviews(userId: string): Promise<Interview[]> {
     .orderBy(desc(interviews.created_at));
 }
 
+/**
+ * Deletes an interview that never started: still in progress, with no
+ * transcript turns, code submissions or feedback. Returns true if a row was
+ * deleted. Used when a round fails to load, so it doesn't sit in history.
+ */
+export async function deleteEmptyInterview(userId: string, id: string): Promise<boolean> {
+  if (!isUuid(id)) return false;
+  const rows = await getDb()
+    .delete(interviews)
+    .where(
+      and(
+        eq(interviews.id, id),
+        eq(interviews.user_id, userId),
+        eq(interviews.status, 'in_progress'),
+        sql`not exists (select 1 from ${transcripts} where ${transcripts.interview_id} = ${interviews.id})`,
+        sql`not exists (select 1 from ${codeSubmissions} where ${codeSubmissions.interview_id} = ${interviews.id})`,
+        sql`not exists (select 1 from ${feedback} where ${feedback.interview_id} = ${interviews.id})`,
+      ),
+    )
+    .returning({ id: interviews.id });
+  return rows.length > 0;
+}
+
 export async function updateInterview(
   userId: string,
   id: string,
