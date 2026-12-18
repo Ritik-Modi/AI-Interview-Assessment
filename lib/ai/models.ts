@@ -32,6 +32,7 @@ export const AI_TASKS = [
   'evaluate', // grade a code submission
   'report', // post-interview feedback report
   'parse', // resume / JD extraction
+  'summary', // running interview summary (claims, open probes), off the hot path
 ] as const;
 
 export type AiTask = (typeof AI_TASKS)[number];
@@ -49,6 +50,7 @@ const DEFAULT_SPECS: Record<AiTask, string> = {
   followup: 'anthropic:claude-haiku-5-5',
   hint: 'anthropic:claude-haiku-5-5',
   parse: 'anthropic:claude-haiku-5-5',
+  summary: 'anthropic:claude-haiku-5-5',
   evaluate: 'anthropic:claude-sonnet-5-5',
   report: 'anthropic:claude-sonnet-5-5',
 };

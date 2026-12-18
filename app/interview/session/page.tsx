@@ -38,7 +38,14 @@ import {
 } from '@/app/src/components/ui/drawer';
 import { cn } from '@/app/src/lib/utils';
 import { roleLabel } from '../_parts/roles';
-import { fetchConversationStream, useSpeechRecognition, useTimer, useTTS } from './_parts/voice';
+import {
+  fetchConversationStream,
+  postIdle,
+  useSpeechRecognition,
+  useTimer,
+  useTTS,
+  type ConversationReply,
+} from './_parts/voice';
 
 /* ─── Types ─── */
 type TranscriptTurn = {
@@ -72,6 +79,15 @@ const STATUS_TONE: Record<SessionPhase, { tone: string; dot: string }> = {
 const noopSubscribe = () => () => {};
 const hasSpeechRecognition = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
 
+// Silence while waiting for an answer: ask the server at 20 s, 60 s and 3 min
+// (lib/interview/round.ts IDLE_RULES). The server's clock decides.
+const IDLE_FIRST_CHECK_MS = 20_000;
+const IDLE_NEXT_CHECK_MS = { nudge: 60_000, check_in: 180_000 } as const;
+const newSilenceClock = () => {
+  const now = Date.now();
+  return { since: now, nextAt: now + IDLE_FIRST_CHECK_MS };
+};
+
 /* ─── Main Page ─── */
 export default function InterviewSessionPage() {
   const router = useRouter();
@@ -88,6 +104,15 @@ export default function InterviewSessionPage() {
   const [endOpen, setEndOpen] = useState(false);
   const hasStartedRef = useRef(false);
   const userTextRef = useRef(''); // accumulates final STT text for current turn
+  // Silence clock: started when the interviewer finishes a question, kept
+  // through idle nudges, cleared when the candidate answers.
+  const silenceRef = useRef<{ since: number; nextAt: number } | null>(null);
+  const idleBusyRef = useRef(false);
+  // Lets the turn callbacks end the session when the server closes the round.
+  const endSessionRef = useRef(endSession);
+  useEffect(() => {
+    endSessionRef.current = endSession;
+  });
   const sttSupported = useSyncExternalStore(noopSubscribe, hasSpeechRecognition, () => true);
 
   const time = useTimer(phase !== 'connecting' && phase !== 'ended');
@@ -95,8 +120,12 @@ export default function InterviewSessionPage() {
   // ─── Core conversation loop ───
 
   const sendToAI = useCallback(
-    async (action: 'start' | 'message', userText?: string) => {
+    async (
+      action: 'start' | 'message',
+      userText?: string,
+    ): Promise<ConversationReply | undefined> => {
       if (!interviewId) return;
+      silenceRef.current = null;
 
       if (action === 'message' && userText) {
         setTranscript((prev) => [...prev, { speaker: 'you', text: userText }]);
@@ -107,21 +136,16 @@ export default function InterviewSessionPage() {
 
       try {
         let streamed = '';
-        const fullResponse = await fetchConversationStream(
-          interviewId,
-          action,
-          userText,
-          (chunk) => {
-            streamed += chunk;
-            setAiStreamText(streamed);
-            setPhase('speaking');
-          },
-        );
+        const reply = await fetchConversationStream(interviewId, action, userText, (chunk) => {
+          streamed += chunk;
+          setAiStreamText(streamed);
+          setPhase('speaking');
+        });
 
         setAiStreamText('');
-        setTranscript((prev) => [...prev, { speaker: 'ai', text: fullResponse }]);
+        setTranscript((prev) => [...prev, { speaker: 'ai', text: reply.text }]);
 
-        return fullResponse;
+        return reply;
       } catch (err) {
         console.error('AI conversation error:', err);
         setTranscript((prev) => [
@@ -161,10 +185,15 @@ export default function InterviewSessionPage() {
       return;
     }
 
-    const aiResponse = await sendToAI('message', text);
+    const reply = await sendToAI('message', text);
 
-    if (aiResponse && phase !== 'ended') {
-      await tts.speak(aiResponse);
+    if (reply && phase !== 'ended') {
+      await tts.speak(reply.text);
+      if (reply.ended) {
+        await endSessionRef.current();
+        return;
+      }
+      silenceRef.current = newSilenceClock();
       if (micEnabled) {
         startListening();
       }
@@ -183,7 +212,8 @@ export default function InterviewSessionPage() {
       const greeting = await sendToAI('start');
 
       if (greeting) {
-        await tts.speak(greeting);
+        await tts.speak(greeting.text);
+        silenceRef.current = newSilenceClock();
         startListening();
       } else {
         setPhase('listening');
@@ -195,6 +225,45 @@ export default function InterviewSessionPage() {
     const timer = setTimeout(init, 500);
     return () => clearTimeout(timer);
   }, [interviewId, sendToAI, tts, startListening]);
+
+  // Ask the server about silence; it answers with a nudge, a check-in, the end, or nothing yet.
+  const handleIdle = useCallback(async () => {
+    if (!interviewId || idleBusyRef.current) return;
+    idleBusyRef.current = true;
+    try {
+      const reply = await postIdle(interviewId).catch(() => null);
+      const clock = silenceRef.current;
+      if (!clock) return;
+      if (!reply || reply.action === 'none' || !reply.text) {
+        // Not due yet by the server's clock (or the call failed): check again later.
+        clock.nextAt = Date.now() + Math.max(1, reply?.nextIdleInSec ?? 5) * 1000;
+        return;
+      }
+      await speechRecognition.stop();
+      setLiveText('');
+      setTranscript((prev) => [...prev, { speaker: 'ai', text: reply.text! }]);
+      setPhase('speaking');
+      await tts.speak(reply.text);
+      if (reply.ended || reply.action === 'end') {
+        silenceRef.current = null;
+        await endSessionRef.current();
+        return;
+      }
+      clock.nextAt = clock.since + IDLE_NEXT_CHECK_MS[reply.action];
+      startListening();
+    } finally {
+      idleBusyRef.current = false;
+    }
+  }, [interviewId, speechRecognition, tts, startListening]);
+
+  useEffect(() => {
+    if (phase !== 'listening' || liveText) return;
+    const id = setInterval(() => {
+      const clock = silenceRef.current;
+      if (clock && Date.now() >= clock.nextAt) void handleIdle();
+    }, 1000);
+    return () => clearInterval(id);
+  }, [phase, liveText, handleIdle]);
 
   async function endSession() {
     setEndOpen(false);

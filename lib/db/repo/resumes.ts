@@ -9,7 +9,7 @@ import { isUuid } from './ids';
 export type ResumePatch = Partial<
   Pick<
     NewResume,
-    'file_name' | 'parsed_text' | 'summary' | 'skills' | 'r2_key' | 'status' | 'error'
+    'file_name' | 'parsed_text' | 'summary' | 'skills' | 'projects' | 'r2_key' | 'status' | 'error'
   >
 >;
 

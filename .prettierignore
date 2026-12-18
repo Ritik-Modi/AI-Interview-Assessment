@@ -52,7 +52,6 @@ drizzle/meta
 /lib/executor/piston.ts
 /lib/services/codeforces.ts
 /lib/services/leetcode.ts
-/lib/services/voice-interview.test.ts
 /postcss.config.mjs
 /proxy.ts
 /scripts/parse-github-problems.ts

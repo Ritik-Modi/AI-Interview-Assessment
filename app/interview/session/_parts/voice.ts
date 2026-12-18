@@ -173,12 +173,18 @@ export function useTTS() {
 }
 
 /* ─── Streaming fetch helper ─── */
+export type ConversationReply = {
+  text: string;
+  /** Why the server ended the interview with this reply, if it did. */
+  ended: string | null;
+};
+
 export async function fetchConversationStream(
   interviewId: string,
   action: 'start' | 'message',
   text?: string,
   onChunk?: (chunk: string) => void,
-): Promise<string> {
+): Promise<ConversationReply> {
   const res = await fetch(`/api/interviews/${interviewId}/conversation`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -204,5 +210,24 @@ export async function fetchConversationStream(
     onChunk?.(chunk);
   }
 
-  return full;
+  return { text: full, ended: res.headers.get('X-Round-Ended') };
+}
+
+/* ─── Idle check ─── */
+export type IdleReply = {
+  action: 'none' | 'nudge' | 'check_in' | 'end';
+  text: string | null;
+  ended: string | null;
+  nextIdleInSec: number | null;
+};
+
+/** Tells the server the candidate has been silent; the server decides what to do. */
+export async function postIdle(interviewId: string): Promise<IdleReply> {
+  const res = await fetch(`/api/interviews/${interviewId}/conversation`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'idle' }),
+  });
+  if (!res.ok) throw new Error('Idle check failed');
+  return res.json();
 }

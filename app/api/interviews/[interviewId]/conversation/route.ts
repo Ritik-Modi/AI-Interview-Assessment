@@ -1,13 +1,23 @@
+import { after } from 'next/server';
+import { z } from 'zod';
 import { requireUserId } from '@/app/src/lib/auth';
-import { getInterview, getTranscript, insertTranscriptTurn } from '@/lib/db/repo/interviews';
-import { getLatestReadyResume, getResume } from '@/lib/db/repo/resumes';
-import {
-  buildGreetingMessages,
-  streamInterviewResponse,
-  type ConversationTurn,
-} from '@/lib/services/voice-interview';
+import { getInterview } from '@/lib/db/repo/interviews';
+import { refreshSummary, runTurn } from '@/lib/interview/session';
 
 export const runtime = 'nodejs';
+
+// One interviewer turn, driven by the round engine (lib/interview).
+//   start / message → the reply as a plain-text stream.
+//     Headers: X-Round-Phase (phase kind), X-Round-Ended (reason, when this
+//     reply closes the interview).
+//   idle → JSON { action, text, ended, nextIdleInSec }. The server decides
+//     from its own clock whether the silence deserves a nudge, a check-in or
+//     the end, so a client can't skip ahead.
+const bodySchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('start') }),
+  z.object({ action: z.literal('message'), text: z.string().trim().min(1).max(4000) }),
+  z.object({ action: z.literal('idle') }),
+]);
 
 export async function POST(
   req: Request,
@@ -25,72 +35,43 @@ export async function POST(
       return Response.json({ error: 'Interview is not in progress' }, { status: 400 });
     }
 
-    const body = await req.json();
-    const action: string = body.action; // 'start' | 'message'
-    const userText: string | undefined = body.text;
-
-    const existingTranscript = await getTranscript(userId, interviewId);
-
-    const history: ConversationTurn[] = existingTranscript.map((t) => ({
-      role: t.speaker === 'ai' ? ('assistant' as const) : ('user' as const),
-      content: t.text,
-    }));
-
-    if (action === 'start' && history.length === 0) {
-      const greeting = buildGreetingMessages();
-      history.push(...greeting);
-      await insertTranscriptTurn(userId, {
-        interview_id: interviewId,
-        turn_index: 0,
-        speaker: 'user',
-        text: greeting[0].content,
-      });
-    } else if (action === 'message' && userText) {
-      const turnIndex = existingTranscript.length;
-      await insertTranscriptTurn(userId, {
-        interview_id: interviewId,
-        turn_index: turnIndex,
-        speaker: 'user',
-        text: userText,
-      });
-      history.push({ role: 'user', content: userText });
-    } else if (action !== 'start') {
+    const parsed = bodySchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) {
       return Response.json(
-        { error: 'action must be "start" or "message" with text' },
+        { error: 'action must be "start", "idle", or "message" with text' },
         { status: 400 },
       );
     }
 
-    // Use the resume chosen for this interview if it belongs to the user,
-    // otherwise the user's latest resume.
-    let resume = interview.resume_id ? await getResume(userId, interview.resume_id) : null;
-    resume ??= await getLatestReadyResume(userId);
+    const result = await runTurn(userId, interview, parsed.data);
 
-    const config = {
-      type: interview.type,
-      role: interview.role,
-      resumeSummary: resume?.summary ?? null,
-    };
+    if (result.kind === 'conflict') {
+      return Response.json({ error: 'Another turn is in progress' }, { status: 409 });
+    }
+
+    if (result.kind === 'fixed') {
+      if (parsed.data.action === 'idle') {
+        return Response.json({
+          action: result.idle,
+          text: result.text,
+          ended: result.ended,
+          nextIdleInSec: result.nextIdleInSec,
+        });
+      }
+      // Repeat start (page reload): replay the last interviewer turn.
+      return new Response(result.text ?? '', {
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache' },
+      });
+    }
+
+    // Fold older turns into the running summary once the reply is out.
+    if (parsed.data.action === 'message') after(() => refreshSummary(userId, interview));
 
     const encoder = new TextEncoder();
-    let fullResponse = '';
-
     const stream = new ReadableStream({
       async start(controller) {
         try {
-          for await (const chunk of streamInterviewResponse(config, history)) {
-            fullResponse += chunk;
-            controller.enqueue(encoder.encode(chunk));
-          }
-
-          const aiTurnIndex = existingTranscript.length + 1;
-          await insertTranscriptTurn(userId, {
-            interview_id: interviewId,
-            turn_index: aiTurnIndex,
-            speaker: 'ai',
-            text: fullResponse,
-          });
-
+          for await (const chunk of result.chunks) controller.enqueue(encoder.encode(chunk));
           controller.close();
         } catch (err) {
           controller.error(err);
@@ -98,13 +79,13 @@ export async function POST(
       },
     });
 
-    return new Response(stream, {
-      headers: {
-        'Content-Type': 'text/plain; charset=utf-8',
-        'Cache-Control': 'no-cache',
-        'Transfer-Encoding': 'chunked',
-      },
-    });
+    const headers: Record<string, string> = {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      'X-Round-Phase': result.phase.kind,
+    };
+    if (result.ended) headers['X-Round-Ended'] = result.ended;
+    return new Response(stream, { headers });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     if (message.includes('Unauthorized')) {

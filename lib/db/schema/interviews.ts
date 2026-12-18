@@ -9,12 +9,16 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type { ContextPack } from '../../interview/context-pack';
+import type { RoundState } from '../../interview/round';
+import type { RoundSummary } from '../../interview/summary';
 import { interviewStatus, interviewType, speakerRole } from './enums';
 import { problems } from './problems';
 import { resumes, users } from './users';
@@ -34,6 +38,12 @@ export const interviews = pgTable(
     score: integer('score'),
     started_at: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
     ended_at: timestamp('ended_at', { withTimezone: true }),
+    // Round engine (lib/interview). The pack is built once before the session;
+    // the state changes every turn (saves are conditional on state.seq); the
+    // summary (claims, open probes) is updated in the background.
+    context_pack: jsonb('context_pack').$type<ContextPack>(),
+    round_state: jsonb('round_state').$type<RoundState>(),
+    round_summary: jsonb('round_summary').$type<RoundSummary>(),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

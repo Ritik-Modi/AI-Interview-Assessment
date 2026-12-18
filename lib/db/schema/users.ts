@@ -5,7 +5,8 @@
 // Column keys are snake_case on purpose: rows go straight into API responses,
 // and the UI reads these names.
 
-import { index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import type { ProjectCard } from '../../interview/context-pack';
 import { resumeStatus } from './enums';
 
 export const users = pgTable('users', {
@@ -30,6 +31,9 @@ export const resumes = pgTable(
     parsed_text: text('parsed_text'),
     summary: text('summary'),
     skills: text('skills').array(),
+    // 3–5 project cards for the interviewer's context pack (lib/interview).
+    // null = not extracted yet (resumes parsed before T7).
+    projects: jsonb('projects').$type<ProjectCard[]>(),
     // Analysis runs in the background after upload (see processResume).
     // 'processing' → 'ready' or 'failed'. `error` is a user-facing message.
     status: resumeStatus('status').notNull().default('processing'),

@@ -3,7 +3,10 @@
 // and every write checks interview ownership first. A foreign or unknown
 // interview looks the same as a missing one: null or [].
 
-import { and, asc, desc, eq, getTableColumns } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, isNull, lt, or, sql } from 'drizzle-orm';
+import type { ContextPack } from '../../interview/context-pack';
+import type { RoundState } from '../../interview/round';
+import type { RoundSummary } from '../../interview/summary';
 import { getDb } from '../client';
 import {
   codeSubmissions,
@@ -62,6 +65,73 @@ export async function updateInterview(
     .where(and(eq(interviews.id, id), eq(interviews.user_id, userId)))
     .returning();
   return row ?? null;
+}
+
+// ─── round engine (lib/interview) ───────────────────────────────────────
+
+/** Stores the pre-session context pack. Returns null if the interview isn't the user's. */
+export async function setContextPack(
+  userId: string,
+  id: string,
+  pack: ContextPack,
+): Promise<Interview | null> {
+  if (!isUuid(id)) return null;
+  const [row] = await getDb()
+    .update(interviews)
+    .set({ context_pack: pack })
+    .where(and(eq(interviews.id, id), eq(interviews.user_id, userId)))
+    .returning();
+  return row ?? null;
+}
+
+/**
+ * Saves the round state only if the stored one is still at `expectedSeq`
+ * (null = no state yet), so two overlapping turns can't both win. Also
+ * applies `patch` (e.g. status 'completed') in the same write. Returns null
+ * on a conflict or if the interview isn't the user's.
+ */
+export async function saveRoundState(
+  userId: string,
+  id: string,
+  state: RoundState,
+  expectedSeq: number | null,
+  patch: InterviewPatch = {},
+): Promise<Interview | null> {
+  if (!isUuid(id)) return null;
+  const seqMatches =
+    expectedSeq === null
+      ? isNull(interviews.round_state)
+      : sql`(${interviews.round_state} ->> 'seq')::int = ${expectedSeq}`;
+  const [row] = await getDb()
+    .update(interviews)
+    .set({ ...patch, round_state: state })
+    .where(and(eq(interviews.id, id), eq(interviews.user_id, userId), seqMatches))
+    .returning();
+  return row ?? null;
+}
+
+/** Saves the running summary unless a newer one (covering more turns) is already stored. */
+export async function saveRoundSummary(
+  userId: string,
+  id: string,
+  summary: RoundSummary,
+): Promise<boolean> {
+  if (!isUuid(id)) return false;
+  const rows = await getDb()
+    .update(interviews)
+    .set({ round_summary: summary })
+    .where(
+      and(
+        eq(interviews.id, id),
+        eq(interviews.user_id, userId),
+        or(
+          isNull(interviews.round_summary),
+          lt(sql`(${interviews.round_summary} ->> 'coveredThrough')::int`, summary.coveredThrough),
+        ),
+      ),
+    )
+    .returning({ id: interviews.id });
+  return rows.length > 0;
 }
 
 async function ownsInterview(userId: string, interviewId: string): Promise<boolean> {

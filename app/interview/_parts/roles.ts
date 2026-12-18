@@ -1,7 +1,7 @@
 // Roles offered on the voice interview setup page.
 //
 // `value` is what we send to POST /api/interviews and put in the session URL.
-// lib/services/voice-interview.ts turns 'swe' into "Software Engineer" and uses any
+// lib/interview/prompt.ts (roleName) turns 'swe' into "Software Engineer" and uses any
 // other value as-is in the interviewer prompt ("... for a <role> position"), so the
 // other values are written as readable job titles.
 import { Atom, Brain, Code, Database, Stack, type Icon } from '@phosphor-icons/react';

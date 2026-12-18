@@ -3,6 +3,7 @@ import { captureServerEvent } from '@/lib/analytics/server';
 import { createInterview, listInterviews } from '@/lib/db/repo/interviews';
 import { getProblem } from '@/lib/db/repo/problems';
 import { getResume } from '@/lib/db/repo/resumes';
+import { ensureContextPack } from '@/lib/interview/session';
 import type { InterviewType } from '@/lib/db/schema';
 
 export const runtime = 'nodejs';
@@ -47,6 +48,18 @@ export async function POST(req: Request): Promise<Response> {
       problem_id: problem?.id ?? null,
       resume_id: resumeId,
     });
+
+    // Pre-session context pack for the round engine. If it fails here, the
+    // conversation route builds it on the first turn instead.
+    if (type === 'technical_screen') {
+      await ensureContextPack(userId, interview).catch((err) =>
+        console.error(
+          '[interviews] context pack failed',
+          interview.id,
+          err instanceof Error ? err.message : err,
+        ),
+      );
+    }
 
     captureServerEvent(userId, 'interview_started', { interview_type: type });
     return Response.json({ interview }, { status: 201 });
