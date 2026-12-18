@@ -23,7 +23,7 @@ import {
 import { toast } from 'sonner';
 
 import { cn } from '@/app/src/lib/utils';
-import { Logo } from '@/app/src/components/app/app-shell';
+import { BrandName, Logo } from '@/app/src/components/app/app-shell';
 import { IconTile } from '@/app/src/components/app/bits';
 import { celebrate } from '@/app/src/components/app/celebrate';
 import { ease } from '@/app/src/components/app/motion';
@@ -339,9 +339,7 @@ export default function CodingSessionPage() {
         <header className="z-20 flex h-14 shrink-0 items-center gap-3 border-b bg-card/90 px-4 backdrop-blur">
           <Link href="/dashboard" className="flex items-center gap-2" aria-label="InterviewAI home">
             <Logo />
-            <span className="hidden font-display text-lg font-extrabold xl:inline">
-              InterviewAI
-            </span>
+            <BrandName className="hidden xl:inline-flex" />
           </Link>
           <span className="h-6 w-px bg-line" />
           <div className="flex items-center gap-1">
@@ -623,7 +621,7 @@ function SmallScreenNotice({
     <main className="mx-auto flex min-h-screen max-w-md flex-col px-4 py-6">
       <Link href="/dashboard" className="flex items-center gap-2">
         <Logo />
-        <span className="font-display text-lg font-extrabold">InterviewAI</span>
+        <BrandName />
       </Link>
       <motion.div
         initial={{ opacity: 0, y: 12 }}

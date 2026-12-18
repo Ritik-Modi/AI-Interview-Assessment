@@ -25,7 +25,7 @@ import { Badge } from '@/app/src/components/ui/badge';
 import { Button } from '@/app/src/components/ui/button';
 import { Marquee } from '@/app/src/components/ui/marquee';
 import { NumberTicker } from '@/app/src/components/ui/number-ticker';
-import { Logo } from '@/app/src/components/app/app-shell';
+import { BrandName, Logo } from '@/app/src/components/app/app-shell';
 import { IconTile, LiveDot, ScoreRing } from '@/app/src/components/app/bits';
 import { HoverLift, InView, Reveal, ease } from '@/app/src/components/app/motion';
 import { BRAND_NAME } from '@/lib/brand';
@@ -472,7 +472,7 @@ export default function Home() {
       <footer className="mx-auto mt-16 flex max-w-6xl flex-col items-center justify-between gap-4 border-t px-4 py-8 text-sm text-ink-3 sm:flex-row">
         <div className="flex items-center gap-2">
           <Logo className="size-6" />
-          <span className="font-display font-bold text-ink">{BRAND_NAME}</span>
+          <BrandName />
         </div>
         <nav className="flex gap-5" aria-label="Footer">
           <a href="#how" className="hover:text-ink">
@@ -496,9 +496,7 @@ function Nav() {
       <nav className="mx-auto flex h-14 max-w-5xl items-center gap-2 rounded-full border bg-card/85 pr-2 pl-4 shadow-soft backdrop-blur-md">
         <Link href="/" className="flex items-center gap-2">
           <Logo />
-          <span className="font-display text-lg font-extrabold max-[380px]:hidden">
-            {BRAND_NAME}
-          </span>
+          <BrandName className="max-[380px]:hidden" />
         </Link>
         <div className="ml-6 hidden items-center gap-1 md:flex">
           {NAV_LINKS.map((l) => (

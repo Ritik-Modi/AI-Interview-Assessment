@@ -6,4 +6,6 @@
 // =====================================================================
 
 export const BRAND_NAME = 'InterviewAI';
+/** Release stage shown as a tag next to the wordmark. Set to null to remove it everywhere. */
+export const BRAND_STAGE: string | null = 'Beta';
 export const BRAND_TAGLINE = 'AI-powered interview platform';

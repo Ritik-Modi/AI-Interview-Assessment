@@ -18,6 +18,7 @@ import {
 } from '@phosphor-icons/react';
 
 import { cn } from '@/app/src/lib/utils';
+import { BRAND_NAME, BRAND_STAGE } from '@/lib/brand';
 import { Avatar, AvatarFallback, AvatarImage } from '@/app/src/components/ui/avatar';
 import { Button } from '@/app/src/components/ui/button';
 import {
@@ -68,7 +69,7 @@ export function AppShell({ children, crumb }: { children: React.ReactNode; crumb
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r bg-card/85 px-3 py-4 backdrop-blur md:flex">
         <Link href="/dashboard" className="mb-5 flex items-center gap-2 px-2">
           <Logo />
-          <span className="font-display text-lg font-extrabold">InterviewAI</span>
+          <BrandName />
         </Link>
         <button
           onClick={() => setOpen(true)}
@@ -165,6 +166,20 @@ export function AppShell({ children, crumb }: { children: React.ReactNode; crumb
 
       <CommandMenu open={open} setOpen={setOpen} />
     </div>
+  );
+}
+
+/** The wordmark: product name plus the release-stage tag ("Beta"). */
+export function BrandName({ className }: { className?: string }) {
+  return (
+    <span className={cn('inline-flex items-center gap-1.5', className)}>
+      <span className="font-display text-lg font-extrabold">{BRAND_NAME}</span>
+      {BRAND_STAGE && (
+        <span className="rounded-md border-[1.5px] border-ink bg-brand-yellow px-1.5 py-px text-[10px] leading-4 font-bold tracking-wide text-ink uppercase">
+          {BRAND_STAGE}
+        </span>
+      )}
+    </span>
   );
 }
 

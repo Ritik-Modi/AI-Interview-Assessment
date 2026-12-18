@@ -5,11 +5,10 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ChartBar, Code, Lock, Microphone } from '@phosphor-icons/react';
 
-import { Logo } from '@/app/src/components/app/app-shell';
+import { BrandName, Logo } from '@/app/src/components/app/app-shell';
 import { IconTile } from '@/app/src/components/app/bits';
 import { Reveal, Stagger, StaggerItem } from '@/app/src/components/app/motion';
 import { VoiceOrb, type OrbState } from '@/app/src/components/app/voice-orb';
-import { BRAND_NAME } from '@/lib/brand';
 
 const VALUES = [
   {
@@ -72,7 +71,7 @@ function BrandPanel() {
 
       <Link href="/" className="relative flex w-fit items-center gap-2">
         <Logo />
-        <span className="font-display text-lg font-extrabold">{BRAND_NAME}</span>
+        <BrandName />
       </Link>
 
       <div className="relative my-auto py-10">
@@ -119,7 +118,7 @@ function MobileHeader() {
       </Link>
       <Link href="/" className="flex items-center gap-2">
         <Logo />
-        <span className="font-display text-lg font-extrabold">{BRAND_NAME}</span>
+        <BrandName />
       </Link>
       <VoiceOrb state={state} className="ml-auto w-10" />
     </header>

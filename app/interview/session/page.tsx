@@ -15,7 +15,7 @@ import {
   PhoneDisconnect,
 } from '@phosphor-icons/react';
 
-import { Logo } from '@/app/src/components/app/app-shell';
+import { BrandName, Logo } from '@/app/src/components/app/app-shell';
 import { Kbd, LiveDot } from '@/app/src/components/app/bits';
 import { ease } from '@/app/src/components/app/motion';
 import { VoiceOrb, type OrbState } from '@/app/src/components/app/voice-orb';
@@ -297,7 +297,7 @@ export default function InterviewSessionPage() {
       <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-card/85 px-3 backdrop-blur sm:px-5">
         <Link href="/dashboard" className="flex items-center gap-2" aria-label="InterviewAI home">
           <Logo />
-          <span className="font-display text-lg font-extrabold max-md:hidden">InterviewAI</span>
+          <BrandName className="max-md:hidden" />
         </Link>
         <span className="h-6 w-px bg-border max-md:hidden" aria-hidden />
         <div className="min-w-0 flex-1">
