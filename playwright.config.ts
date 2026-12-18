@@ -47,6 +47,8 @@ export default defineConfig({
         NEXT_PUBLIC_POSTHOG_KEY: '',
         OPENAI_API_KEY: '',
         ANTHROPIC_API_KEY: '',
+        GROQ_API_KEY: '',
+        GOOGLE_GENERATIVE_AI_API_KEY: '',
         NEXT_TELEMETRY_DISABLED: '1',
       },
     },
