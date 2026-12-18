@@ -151,3 +151,19 @@ laptop scripts against Neon with Tailscale DNS off, or with a Node preload that 
 3. Dashboard loads after sign-in (`/dashboard`), which also exercises `ensureUser()`.
 
 T3 is done when step 2 passes on a preview deploy.
+
+## Problem bank
+
+The coding round picks problems from the `problems` table. Our original bank lives in
+`scripts/problems/original-problems.json` (17 problems: 6 easy, 8 medium, 3 hard, each with 2
+visible examples and hidden tests). `pnpm problems:build` regenerates it from
+`scripts/problems/build_original.py`, which computes every expected output by running the
+reference solution. Load it into a Neon branch with its direct (unpooled) URL:
+
+```bash
+SEED_ALLOW_REMOTE=1 DATABASE_URL=<neon direct url> pnpm db:seed-problems
+```
+
+It upserts by `source_id`, so re-running keeps problem ids and users' history. Both `main` and
+`preview` were seeded on 18 Dec 2026. When a user has seen every matching problem, the selector
+reuses the ones they saw longest ago instead of showing "No problems available".

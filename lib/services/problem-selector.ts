@@ -7,7 +7,11 @@ import {
 } from '@/lib/db/repo/problems';
 import { getCachedProblems } from '@/lib/services/problems-cache';
 import { searchProblemsBySimilarity } from '@/lib/services/embeddings';
+import { pickProblems } from '@/lib/coding/pick-problems';
 import type { CodingProblem, ProblemDifficulty } from '@/lib/types/problem';
+
+/** Most problems read per difficulty when filling a round. */
+const POOL_LIMIT = 200;
 
 interface SelectionOptions {
   userId: string;
@@ -57,33 +61,25 @@ export async function selectProblems(options: SelectionOptions): Promise<CodingP
     return semanticResults;
   }
 
-  // Merge semantic results with keyword fallback
-  const seenAndSemantic = new Set<string>([...seenIds, ...semanticResults.map((p) => p.id)]);
+  // Fill the rest from the bank: unseen problems on the requested topics, then unseen on any
+  // topic, then (when the user has seen everything that matches) the least recently seen ones.
+  // Pools hold up to POOL_LIMIT problems per difficulty, which covers the whole bank for now.
   const remaining = count - semanticResults.length;
-
-  let candidates = await getCachedProblems({
-    difficulty,
-    tags: topics,
-    limit: remaining * 5,
-  });
-
-  candidates = candidates.filter((p) => !seenAndSemantic.has(p.id));
-
-  if (candidates.length < remaining) {
-    const fallback = await getCachedProblems({
-      difficulty,
-      limit: remaining * 5,
-      offset: Math.floor(Math.random() * 50),
-    });
-    candidates.push(
-      ...fallback.filter(
-        (p) => !seenAndSemantic.has(p.id) && !candidates.some((c) => c.id === p.id),
-      ),
-    );
-  }
-
-  const shuffled = candidates.sort(() => Math.random() - 0.5);
-  const selected = [...semanticResults, ...shuffled.slice(0, remaining)];
+  const [topicPool, anyPool] = await Promise.all([
+    topics && topics.length > 0
+      ? getCachedProblems({ difficulty, tags: topics, limit: POOL_LIMIT })
+      : Promise.resolve([]),
+    getCachedProblems({ difficulty, limit: POOL_LIMIT }),
+  ]);
+  const selected = [
+    ...semanticResults,
+    ...pickProblems({
+      pools: [topicPool, anyPool],
+      seenOldestFirst: seenIds,
+      exclude: semanticResults.map((p) => p.id),
+      count: remaining,
+    }),
+  ];
 
   if (selected.length > 0) {
     await recordProblemsShown(

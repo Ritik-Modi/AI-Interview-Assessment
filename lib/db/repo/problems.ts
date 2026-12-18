@@ -3,6 +3,7 @@
 
 import {
   and,
+  asc,
   arrayContains,
   arrayOverlaps,
   cosineDistance,
@@ -175,22 +176,27 @@ export async function matchProblems(options: MatchProblemsOptions): Promise<Prob
 
 // ─── user_problem_history ───────────────────────────────────────────────
 
+/** Problem ids the user has been shown, least recently shown first. */
 export async function getSeenProblemIds(userId: string): Promise<string[]> {
   const rows = await getDb()
     .select({ problem_id: userProblemHistory.problem_id })
     .from(userProblemHistory)
-    .where(eq(userProblemHistory.user_id, userId));
+    .where(eq(userProblemHistory.user_id, userId))
+    .orderBy(asc(userProblemHistory.attempted_at));
   return rows.map((r) => r.problem_id);
 }
 
-/** Marks problems as shown to the user. Already-seen problems are left as they are. */
+/** Marks problems as shown to the user. A problem shown again moves to the back of the reuse order. */
 export async function recordProblemsShown(userId: string, problemIds: string[]): Promise<void> {
   const ids = [...new Set(problemIds.filter(isUuid))];
   if (ids.length === 0) return;
   await getDb()
     .insert(userProblemHistory)
     .values(ids.map((problem_id) => ({ user_id: userId, problem_id })))
-    .onConflictDoNothing({ target: [userProblemHistory.user_id, userProblemHistory.problem_id] });
+    .onConflictDoUpdate({
+      target: [userProblemHistory.user_id, userProblemHistory.problem_id],
+      set: { attempted_at: sql`now()` },
+    });
 }
 
 /** Records an attempt. score null = attempted but not graded. */

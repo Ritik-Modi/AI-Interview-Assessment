@@ -17,6 +17,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/db-migrate.ts",
     "db:seed": "tsx scripts/db-seed.ts",
+    "db:seed-problems": "tsx scripts/seed-problems.ts",
+    "problems:build": "python3 scripts/problems/build_original.py",
     "webhook:smoke": "tsx scripts/clerk-webhook-smoke.ts",
     "executor:dev": "tsx executor/main.ts",
     "executor:build": "node scripts/executor-build.mjs",
