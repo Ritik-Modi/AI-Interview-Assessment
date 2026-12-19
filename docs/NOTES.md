@@ -130,6 +130,18 @@ Per-turn timings, ms after the candidate stopped speaking (VAD speech end, backd
 - The local audio turn detector (`VOICE_TURN_DETECTOR=audio`, v1-mini) answered ~100 ms sooner but jumped in on the 1.5 s mid-sentence pause, so the text detector is the default.
 - Fixed during the runs: gpt-oss now and then returns a tool call instead of text ("Tool choice is none, but model called a tool"); `streamInterviewerTurn` retries once before any text. A turn the candidate starts while the previous reply is still being saved now waits for that save (turn numbers were colliding).
 
+## Voice session page (T12)
+
+`pnpm voice:browser-smoke --yes` (tools/voice-smoke/browser.ts) runs the real session page in headless Chrome against `pnpm dev` and `pnpm agent:dev`, with a fake mic that plays a `say` recording. `pnpm voice:latency` reads `voice_heard_gaps` (end of the candidate's speech → first interviewer audio, measured in the browser) next to the worker's `voice_turn_metrics`.
+
+### Browser smoke, 2026-12-19 18:10 IST
+
+Dev server and worker on Ritik's Mac, LiveKit Cloud India South, Tripti, warm-up on. 13 of 13 checks passed: greeting caption about 6 s after the page opened, warm-up badge, mic caption and reply, type instead, repeat, reload (fresh room and worker, replay about 4.8 s after the reload), `?legacy=1`, end to feedback. Heard voice-to-voice for the spoken answer: 2.1–2.3 s over four runs (worker p50 1.5–1.7 s in the rtc-node smoke the same afternoon). The extra ~0.5 s is the Mac → LiveKit → Mac legs and the playout buffer; the Mumbai VM removes the worker's leg.
+
+### M1 exit check (open)
+
+p50 heard voice-to-voice under 1.2 s from Jaipur, on real devices, with the worker on the Mumbai VM. Paste `pnpm voice:latency` output here.
+
 ## Report eval (T9)
 
 Written by `pnpm eval:reports --notes` (see `evals/README.md`). Each run grades the golden transcripts in `evals/golden/reports/` several times with the live report model. "Exact" compares rubric item scores with the hand grades; "–" means insufficient evidence. Quote validity is the share of model claims whose quotes pass `lib/report/verify.ts`.
