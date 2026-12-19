@@ -106,6 +106,30 @@ Interviews are English only since 19 Dec (D9), so Sarvam's Hinglish strength mat
 
 Paste `pnpm bakeoff:report --notes` output here (it appends a dated "Bake-off run" block), then write the recommendation under it.
 
+## Voice worker (T11)
+
+`pnpm voice:smoke --yes` (tools/voice-smoke/run.ts) drives the worker end to end without a browser: a fake candidate joins a real LiveKit room and plays answers rendered by macOS `say` (Rishi, Indian English), then reads back the saved transcript and `voice_turn_metrics`. Synthetic speech, not people; the M1 exit numbers come from T12 (Mumbai VM, real phones in Jaipur).
+
+### Smoke run, 2026-12-19 16:25 IST
+
+Worker on Ritik's Mac (production bundle, `node agent/dist/main.mjs start`), LiveKit Cloud India South, ElevenLabs Scribe v3 Live + Flash v2.5 (Payal), interviewer `groq:openai/gpt-oss-20b` (reasoning effort low). All 11 checks passed: greeting, reply, no jump-in on a 1.5 s mid-sentence pause, "haan" while the AI talks does not stop it, barge-in stops it and the saved AI turn is cut to what was heard, the 20 s idle nudge (fired at 20.6 s), transcript and per-turn timings saved. A rerun at 16:40 added a typed answer over LiveKit's chat input (T12's "type instead"): answered in about 1 s and saved; 13 of 13 checks passed with similar timings (p50 1619 ms, p95 2306 ms).
+
+Per-turn timings, ms after the candidate stopped speaking (VAD speech end, backdated by VAD's 550 ms silence window):
+
+| Turn | STT final | Turn committed | First model token | First TTS audio |
+|---|---|---|---|---|
+| intro answer | 909 | 1037 | 1498 | 1704 |
+| answer with a 1.5 s mid-sentence pause | 1820 | 1911 | 2365 | 2554 |
+| answer (then barged into) | 903 | 1022 | 1286 | 1475 |
+| barge-in question | 896 | 983 | 1242 | 1479 |
+
+- Worker voice-to-voice (speech end → first TTS byte): p50 1479 ms, p95 2554 ms. Heard by the fake candidate (end of its audio → interviewer audio): 1.8–2.1 s, 2.9 s after the pause. The extra ~400 ms is the round trip Mac → LiveKit → Mac twice, which the Mumbai VM removes for the worker side.
+- Where the time goes: ~550 ms VAD silence window, ~350 ms more for Scribe's final, ~100 ms turn detector, ~250–450 ms to the first model token (engine DB reads and writes plus Groq), ~200 ms to the first TTS byte.
+- The turn with a mid-sentence pause is slower on purpose: the text turn detector thinks "the hardest part was…" is unfinished, so LiveKit waits before flushing STT. That is the price of not cutting people off.
+- Barge-in: the AI stops 0.6–1.4 s after the candidate starts talking (several runs), above the plan's 300 ms target. Barge-in waits for STT to return one real word, which is what lets "haan" and "hmm" through without stopping the AI. `VOICE_INTERRUPTION_MODE=adaptive` (LiveKit Cloud's audio barge-in model, a paid call) also passed the backchannel check, at 0.58 s in one run. Decision for Ritik in the T11 handoff.
+- The local audio turn detector (`VOICE_TURN_DETECTOR=audio`, v1-mini) answered ~100 ms sooner but jumped in on the 1.5 s mid-sentence pause, so the text detector is the default.
+- Fixed during the runs: gpt-oss now and then returns a tool call instead of text ("Tool choice is none, but model called a tool"); `streamInterviewerTurn` retries once before any text. A turn the candidate starts while the previous reply is still being saved now waits for that save (turn numbers were colliding).
+
 ## Report eval (T9)
 
 Written by `pnpm eval:reports --notes` (see `evals/README.md`). Each run grades the golden transcripts in `evals/golden/reports/` several times with the live report model. "Exact" compares rubric item scores with the hand grades; "–" means insufficient evidence. Quote validity is the share of model claims whose quotes pass `lib/report/verify.ts`.
