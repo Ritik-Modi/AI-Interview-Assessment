@@ -56,14 +56,44 @@ OVERRIDES='{
   "java":       {"run_timeout": 10000,  "run_cpu_time": 10000,  "output_max_size": 200000,  "max_process_count": 64, "max_file_size": 10000000},
   "c++":        {"run_timeout": 10000,  "run_cpu_time": 10000,  "output_max_size": 200000,  "max_process_count": 64, "max_file_size": 10000000}
 }'
+PISTON_IMAGE=ghcr.io/engineer-man/piston
+docker pull "$PISTON_IMAGE"
+# Two patches to Piston's own code, mounted read-only over the image's files (re-run after pulling
+# a new image; setup fails loudly if upstream changed so a patch no longer applies):
+#  - src/index.js: body-parser's default 100 KB request limit, with no setting for it. A Python/JS
+#    submission sends all its tests in one request (up to maxTotalStdinBytes = 4 MB in
+#    lib/executor/protocol.ts), and one large hidden test is ~300 KB. Raised to 8 MB.
+#  - src/job.js: Piston writes stdin, then calls end() AND destroy() on the pipe at once, so any
+#    stdin over the 64 KB pipe buffer is cut off (a 300 KB input arrived as ~220 KB). Drop
+#    destroy() and ignore EPIPE, which a program that exits without reading its input causes.
+mkdir -p /opt/piston-patch
+docker run --rm --entrypoint cat "$PISTON_IMAGE" /piston_api/src/index.js > /opt/piston-patch/index.js
+sed -i "s/body_parser.json()/body_parser.json({ limit: '8mb' })/" /opt/piston-patch/index.js
+grep -q "body_parser.json({ limit: '8mb' })" /opt/piston-patch/index.js \
+  || { echo "could not raise Piston's body limit: src/index.js changed upstream" >&2; exit 1; }
+docker run --rm --entrypoint cat "$PISTON_IMAGE" /piston_api/src/job.js > /opt/piston-patch/job.js
+python3 - <<'PATCH'
+p = "/opt/piston-patch/job.js"
+s = open(p).read()
+old = "            proc.stdin.write(this.stdin);\n            proc.stdin.end();\n            proc.stdin.destroy();"
+new = ("            // A program may exit before reading all its input; ignore the EPIPE.\n"
+       "            proc.stdin.on(\"error\", () => {});\n"
+       "            proc.stdin.write(this.stdin);\n"
+       "            proc.stdin.end();")
+if s.count(old) != 1:
+    raise SystemExit("could not patch Piston stdin handling: src/job.js changed upstream")
+open(p, "w").write(s.replace(old, new))
+PATCH
 docker rm -f piston_api 2>/dev/null || true
 docker run --privileged -d --restart unless-stopped --name piston_api \
   -p 127.0.0.1:2000:2000 \
   -v /opt/piston:/piston \
+  -v /opt/piston-patch/index.js:/piston_api/src/index.js:ro \
+  -v /opt/piston-patch/job.js:/piston_api/src/job.js:ro \
   --tmpfs /piston/jobs:exec \
   -e PISTON_DISABLE_NETWORKING=true \
   -e PISTON_LIMIT_OVERRIDES="$(echo "$OVERRIDES" | jq -c .)" \
-  ghcr.io/engineer-man/piston
+  "$PISTON_IMAGE"
 
 echo "waiting for Piston..."
 for _ in $(seq 1 60); do curl -fs -m 5 http://127.0.0.1:2000/api/v2/runtimes >/dev/null && break; sleep 2; done

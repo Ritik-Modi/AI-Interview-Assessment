@@ -70,6 +70,8 @@ Between rebuilds, `unattended-upgrades` applies security patches. Re-pull the Pi
 
 ## Operations
 
+- Piston runs with two small patches to its own code (`/opt/piston-patch/`, mounted over the image; see `setup.sh`): an 8 MB request limit instead of 100 KB, and stdin no longer cut off at 64 KB. Without them, Submit fails on problems with large hidden tests. `setup.sh` re-applies them on every rebuild and stops if upstream code changed.
+
 - Logs: `journalctl -u executor -f`. The service logs errors only and never code or stdin.
 - Health: `curl https://<domain>/healthz` returns `{"ok":true}`.
 - A full queue answers 429 (default 200 waiting). The app shows "Code runner is unavailable right now".
