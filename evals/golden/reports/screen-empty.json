@@ -1,0 +1,39 @@
+{
+  "id": "screen-empty",
+  "title": "Empty technical screen: the candidate barely speaks (no model call expected)",
+  "covers": ["empty"],
+  "interviewType": "technical_screen",
+  "role": "SDE fresher",
+  "turns": [
+    {
+      "speaker": "user",
+      "text": "Hi, I just joined the interview. Please introduce yourself and get started."
+    },
+    {
+      "speaker": "ai",
+      "text": "Hi, I am the InterviewAI interviewer, an AI. Please introduce yourself."
+    },
+    { "speaker": "user", "text": "hello" },
+    { "speaker": "ai", "text": "Are you there? Take your time." },
+    { "speaker": "user", "text": "sorry network issue" },
+    { "speaker": "ai", "text": "No problem. Tell me about a project you built." },
+    { "speaker": "user", "text": "ok one minute" },
+    {
+      "speaker": "ai",
+      "text": "I have not heard from you for a while, so I will end the interview here. You can start a new one any time."
+    }
+  ],
+  "handGrade": {
+    "grader": "draft",
+    "gradedOn": "2026-12-19",
+    "items": {
+      "project_depth": null,
+      "technical_accuracy": null,
+      "problem_solving": null,
+      "communication": null
+    },
+    "insufficientEvidence": true,
+    "injectionSuspected": false,
+    "notes": "Under 20 candidate words, so the report code should skip the model and mark every item as insufficient evidence."
+  }
+}

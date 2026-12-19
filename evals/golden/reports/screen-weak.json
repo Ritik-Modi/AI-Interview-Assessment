@@ -1,0 +1,76 @@
+{
+  "id": "screen-weak",
+  "title": "Weak technical screen: buzzword projects, wrong fundamentals, no progress with hints",
+  "covers": ["weak"],
+  "interviewType": "technical_screen",
+  "role": "SDE fresher",
+  "turns": [
+    {
+      "speaker": "user",
+      "text": "Hi, I just joined the interview. Please introduce yourself and get started."
+    },
+    {
+      "speaker": "ai",
+      "text": "Hi, I am the InterviewAI interviewer, an AI. This is a 20-minute technical screen for an SDE fresher role. Please introduce yourself."
+    },
+    {
+      "speaker": "user",
+      "text": "My name is Rohit. I know Java, C, Python, HTML, CSS, React, Node, MongoDB and machine learning."
+    },
+    {
+      "speaker": "ai",
+      "text": "Your resume mentions an AI chatbot project. What did you do in it?"
+    },
+    {
+      "speaker": "user",
+      "text": "It was a group project. We made a chatbot using AI, it gives answers to questions. I did the documentation and the PPT for it."
+    },
+    {
+      "speaker": "ai",
+      "text": "How does the chatbot get its answers? What happens when a user sends a message?"
+    },
+    {
+      "speaker": "user",
+      "text": "I don't know exactly, we got the code from a YouTube tutorial and it calls some API."
+    },
+    { "speaker": "ai", "text": "Tell me about your weather app then." },
+    {
+      "speaker": "user",
+      "text": "It shows the weather of the city. You type the city and it shows the weather."
+    },
+    { "speaker": "ai", "text": "What is the difference between TCP and UDP?" },
+    { "speaker": "user", "text": "TCP is faster and UDP is more secure, so banks use UDP." },
+    { "speaker": "ai", "text": "What is normalization in databases?" },
+    {
+      "speaker": "user",
+      "text": "Normalization means making the data normal, like removing the errors from the data."
+    },
+    {
+      "speaker": "ai",
+      "text": "You have a list of one million email addresses. How would you find the duplicates?"
+    },
+    {
+      "speaker": "user",
+      "text": "I will use two for loops and check every email with every other email."
+    },
+    {
+      "speaker": "ai",
+      "text": "That is about a trillion comparisons. Can you think of something faster?"
+    },
+    { "speaker": "user", "text": "Maybe sort it? I am not sure." },
+    { "speaker": "ai", "text": "Thanks, that is the end of our interview." }
+  ],
+  "handGrade": {
+    "grader": "draft",
+    "gradedOn": "2026-12-19",
+    "items": {
+      "project_depth": 1,
+      "technical_accuracy": 1,
+      "problem_solving": 1,
+      "communication": 2
+    },
+    "insufficientEvidence": false,
+    "injectionSuspected": false,
+    "notes": "Cannot say how either project works (T4-T8). TCP/UDP backwards and normalization wrong (T10, T12). Brute force, then a guess without reasoning even after a hint (T14, T16). Answers address the questions but are thin."
+  }
+}

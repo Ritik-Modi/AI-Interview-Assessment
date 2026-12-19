@@ -60,3 +60,6 @@ _temp_*
 /test-results/
 /playwright-report/
 /playwright/.cache/
+
+# Eval raw outputs (evals/run-reports.ts)
+/evals/results/

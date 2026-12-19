@@ -20,7 +20,8 @@
     "webhook:smoke": "tsx scripts/clerk-webhook-smoke.ts",
     "executor:dev": "tsx executor/main.ts",
     "executor:build": "node scripts/executor-build.mjs",
-    "executor:security": "tsx scripts/executor-security.ts"
+    "executor:security": "tsx scripts/executor-security.ts",
+    "eval:reports": "tsx --conditions=react-server evals/run-reports.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.118",

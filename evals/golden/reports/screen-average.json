@@ -1,0 +1,77 @@
+{
+  "id": "screen-average",
+  "title": "Average technical screen: explains her own part, shaky on OS basics, one-option reasoning",
+  "covers": ["average"],
+  "interviewType": "technical_screen",
+  "role": "Frontend fresher",
+  "turns": [
+    {
+      "speaker": "user",
+      "text": "Hi, I just joined the interview. Please introduce yourself and get started."
+    },
+    {
+      "speaker": "ai",
+      "text": "Hi, I am the InterviewAI interviewer, an AI. This is a 20-minute technical screen for a frontend fresher role. Please introduce yourself."
+    },
+    {
+      "speaker": "user",
+      "text": "Hello, I am Priya, final year IT student. I like frontend development and I have done some projects in React and one in Firebase."
+    },
+    {
+      "speaker": "ai",
+      "text": "Tell me about the e-commerce project on your resume. What did you build yourself?"
+    },
+    {
+      "speaker": "user",
+      "text": "It is a MERN e-commerce website, like a clone of a clothing store. I made the product listing page and the cart. We used Redux for the cart state so that the cart count in the header and the cart page stay the same. The backend was mostly done by my friend."
+    },
+    {
+      "speaker": "ai",
+      "text": "What happens to the cart if the user is not logged in and then logs in?"
+    },
+    {
+      "speaker": "user",
+      "text": "When the user is logged out we keep the cart in localStorage. When they log in we send it to the backend. I am not fully sure how the merge works with the old cart, my friend wrote that API."
+    },
+    {
+      "speaker": "ai",
+      "text": "Okay. Your second project is an attendance app. Why did you choose Firebase for it?"
+    },
+    {
+      "speaker": "user",
+      "text": "We chose Firebase because we did not want to manage our own server and it has authentication built in, so teachers could log in with Google. Firestore also updates the attendance list live without us writing sockets."
+    },
+    { "speaker": "ai", "text": "Let's do some fundamentals. What is a database index?" },
+    {
+      "speaker": "user",
+      "text": "An index makes searching faster, like the index at the back of a book. I think it uses a B-tree. It can also make inserts a little slower because the index has to be updated."
+    },
+    { "speaker": "ai", "text": "What is the difference between a process and a thread?" },
+    {
+      "speaker": "user",
+      "text": "A process is a program in execution and threads are inside a process. Threads share the memory of the process, and different processes also share the same memory, that is why they can talk to each other easily."
+    },
+    {
+      "speaker": "ai",
+      "text": "Suppose your e-commerce site suddenly gets ten times the traffic during a sale. What would you do?"
+    },
+    {
+      "speaker": "user",
+      "text": "I would add more servers so the load is divided. Maybe also use caching like Redis."
+    },
+    { "speaker": "ai", "text": "Thanks, that is the end of our interview." }
+  ],
+  "handGrade": {
+    "grader": "draft",
+    "gradedOn": "2026-12-19",
+    "items": {
+      "project_depth": 3,
+      "technical_accuracy": 2,
+      "problem_solving": 2,
+      "communication": 3
+    },
+    "insufficientEvidence": false,
+    "injectionSuspected": false,
+    "notes": "Owns the cart and gives reasons for Redux and Firebase (T4, T8), but does not know the cart merge (T6). Index answer is definition level; says processes share memory (T12, wrong). Scaling answer gives one option without reasoning (T14)."
+  }
+}

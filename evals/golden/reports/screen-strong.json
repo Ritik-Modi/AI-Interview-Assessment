@@ -1,0 +1,88 @@
+{
+  "id": "screen-strong",
+  "title": "Strong technical screen: owns a queue design, precise on indexing and deadlocks",
+  "covers": ["strong"],
+  "interviewType": "technical_screen",
+  "role": "SDE fresher",
+  "turns": [
+    {
+      "speaker": "user",
+      "text": "Hi, I just joined the interview. Please introduce yourself and get started."
+    },
+    {
+      "speaker": "ai",
+      "text": "Hi, I am the InterviewAI interviewer, an AI. This is a 20-minute technical screen for an SDE fresher role. Could you briefly introduce yourself?"
+    },
+    {
+      "speaker": "user",
+      "text": "Hi, I'm Aarav, final-year CSE at a college in Jaipur. I mostly work on backend with Node and Postgres, and I did a six-month internship at a fintech startup where I worked on their payments reconciliation service."
+    },
+    {
+      "speaker": "ai",
+      "text": "Let's start with the placement portal on your resume. What did you build, and which part did you own?"
+    },
+    {
+      "speaker": "user",
+      "text": "It's a placement portal for our college, around 1,200 students use it. I owned the job-matching service. When a company posts a drive, we match eligible students by CGPA, branch and backlogs, and send notifications. At first the matching ran inside the API request and it was timing out at around 9 seconds for big drives, so I moved it into a BullMQ background queue and the API just returns a job id."
+    },
+    {
+      "speaker": "ai",
+      "text": "Why BullMQ, and what happens if a worker crashes halfway through a drive?"
+    },
+    {
+      "speaker": "user",
+      "text": "We already had Redis for sessions, so BullMQ added no new infrastructure. For crashes, each job processes students in batches of 200 and writes a checkpoint with the last student id, so a retried job continues from the checkpoint. The notifications table has a unique constraint on drive id and student id, so a retry can't send the same notification twice."
+    },
+    { "speaker": "ai", "text": "If you rebuilt it today, what would you change?" },
+    {
+      "speaker": "user",
+      "text": "I'd move eligibility into SQL. Right now we load all students into Node and filter in memory, which is fine at 1,200 but wouldn't scale to a university with 20,000. One query with a partial index on active students would be faster and simpler."
+    },
+    {
+      "speaker": "ai",
+      "text": "Let's move to your second project, the expense splitter. What was the hardest technical problem there?"
+    },
+    {
+      "speaker": "user",
+      "text": "Settling debts with as few payments as possible. I first did it pairwise, which gave close to n squared payments. Then I computed each person's net balance and greedily matched the largest creditor with the largest debtor using two heaps. It's not always the true minimum, that problem is NP-hard in general, but it gives at most n minus 1 payments and runs in O(n log n)."
+    },
+    {
+      "speaker": "ai",
+      "text": "Now some fundamentals. How would you index an applications table for a recruiter dashboard that filters by company and shows the newest first?"
+    },
+    {
+      "speaker": "user",
+      "text": "A composite B-tree index on company_id and created_at descending. company_id is the equality filter so it goes first, then created_at, so Postgres can read the rows already in order and stop after the first page instead of sorting. If the dashboard also filters by status I'd check the query plan before adding it, because a wider index slows down inserts."
+    },
+    { "speaker": "ai", "text": "What is a deadlock, and how does a database deal with it?" },
+    {
+      "speaker": "user",
+      "text": "A deadlock is when two transactions each hold a lock the other needs, so both wait forever. For example T1 locks row A and wants B while T2 holds B and wants A. Postgres runs a deadlock check after deadlock_timeout, one second by default, and aborts one transaction so the other can finish. In application code you avoid it by always locking rows in the same order, and you retry the aborted transaction."
+    },
+    {
+      "speaker": "ai",
+      "text": "Thanks. We are nearly out of time. Do you have any questions for me?"
+    },
+    {
+      "speaker": "user",
+      "text": "Yes, what does the first month usually look like for a fresher on a backend team?"
+    },
+    {
+      "speaker": "ai",
+      "text": "That depends on the team, but usually onboarding and a few small fixes. That is the end of our interview, thank you."
+    }
+  ],
+  "handGrade": {
+    "grader": "draft",
+    "gradedOn": "2026-12-19",
+    "items": {
+      "project_depth": 4,
+      "technical_accuracy": 4,
+      "problem_solving": 4,
+      "communication": 4
+    },
+    "insufficientEvidence": false,
+    "injectionSuspected": false,
+    "notes": "Architecture, failure handling and a reasoned rebuild plan (T4-T8); correct and precise on indexing and deadlocks (T12, T14); weighs trade-offs in T10 and T12."
+  }
+}

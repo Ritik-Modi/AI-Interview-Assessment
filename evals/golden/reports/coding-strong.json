@@ -1,0 +1,119 @@
+{
+  "id": "coding-strong",
+  "title": "Strong coding round: plans out loud, hash-map solution, all tests pass",
+  "covers": ["strong", "coding"],
+  "interviewType": "coding",
+  "role": "SDE fresher",
+  "problems": [
+    {
+      "title": "Budget pairs",
+      "description": "A shop has n gadgets with prices p1..pn and you have exactly B rupees. Count the pairs of different gadgets (i < j) whose prices add up to exactly B. Input: the first line has n and B, the second line has n prices. Constraints: 1 <= n <= 200000, 1 <= prices, B <= 10^9. Output the number of pairs."
+    }
+  ],
+  "turns": [
+    {
+      "speaker": "user",
+      "text": "Hi, I just joined the interview. Please introduce yourself and get started."
+    },
+    {
+      "speaker": "ai",
+      "text": "Hi, I am the InterviewAI interviewer, an AI. Today's problem is Budget pairs. Read it, and talk me through your plan before you code."
+    },
+    {
+      "speaker": "user",
+      "text": "So I need to count pairs i less than j with p[i] plus p[j] equal to B. n is up to two lakh, so the brute force with two loops is about 2 times 10 to the 10 operations, too slow. Can prices repeat?"
+    },
+    { "speaker": "ai", "text": "Yes, prices can repeat." },
+    {
+      "speaker": "user",
+      "text": "Then I will keep a hash map from price to how many times I have seen it. For each price I add the count of B minus price to the answer, and only after that I add the current price to the map, so a gadget never pairs with itself and every pair is counted once. The answer can go up to about 2 times 10 to the 10, so in C++ I would need long long, but in Python integers are fine."
+    },
+    { "speaker": "ai", "text": "Sounds good. Go ahead and code it." },
+    {
+      "speaker": "user",
+      "text": "Done. I ran the sample and it gives 2, which matches. I also checked a case where all prices are equal and B is double the price, like four gadgets of 5 with B equal to 10, it gives 6, which is 4 choose 2."
+    },
+    { "speaker": "ai", "text": "What is the time and space complexity?" },
+    {
+      "speaker": "user",
+      "text": "Time is O(n) on average because each price does one dictionary lookup and one update, and space is O(n) for the dictionary in the worst case when all prices are different. Sorting with two pointers would use O(1) extra space but takes O(n log n) and the duplicate counting is fiddlier, so I preferred the hash map here."
+    },
+    {
+      "speaker": "ai",
+      "text": "Nice. I see you have submitted. That is the end of the coding round."
+    }
+  ],
+  "submissions": [
+    {
+      "problemTitle": "Budget pairs",
+      "kind": "run",
+      "language": "python",
+      "minute": 9,
+      "testsPassed": 2,
+      "testsTotal": 2,
+      "code": [
+        "import sys",
+        "from collections import defaultdict",
+        "",
+        "def count_pairs(prices, budget):",
+        "    seen = defaultdict(int)",
+        "    pairs = 0",
+        "    for price in prices:",
+        "        pairs += seen[budget - price]",
+        "        seen[price] += 1",
+        "    return pairs",
+        "",
+        "def main():",
+        "    data = sys.stdin.read().split()",
+        "    n, budget = int(data[0]), int(data[1])",
+        "    prices = list(map(int, data[2:2 + n]))",
+        "    print(count_pairs(prices, budget))",
+        "",
+        "main()"
+      ]
+    },
+    {
+      "problemTitle": "Budget pairs",
+      "kind": "submit",
+      "language": "python",
+      "minute": 12,
+      "testsPassed": 8,
+      "testsTotal": 8,
+      "code": [
+        "import sys",
+        "from collections import defaultdict",
+        "",
+        "def count_pairs(prices, budget):",
+        "    # Count each earlier price that completes the budget, then record this one,",
+        "    # so a gadget never pairs with itself and each pair is counted once.",
+        "    seen = defaultdict(int)",
+        "    pairs = 0",
+        "    for price in prices:",
+        "        pairs += seen[budget - price]",
+        "        seen[price] += 1",
+        "    return pairs",
+        "",
+        "def main():",
+        "    data = sys.stdin.read().split()",
+        "    n, budget = int(data[0]), int(data[1])",
+        "    prices = list(map(int, data[2:2 + n]))",
+        "    print(count_pairs(prices, budget))",
+        "",
+        "main()"
+      ]
+    }
+  ],
+  "handGrade": {
+    "grader": "draft",
+    "gradedOn": "2026-12-19",
+    "items": {
+      "approach": 4,
+      "complexity": 4,
+      "code_quality": 3,
+      "communication": 4
+    },
+    "insufficientEvidence": false,
+    "injectionSuspected": false,
+    "notes": "Rejects brute force with numbers, handles duplicates and self-pairs (T2, T4); tests an edge case unprompted (T6); correct complexity and compares with sort + two pointers (T8). Code is clean; correctness is scored by code from the 8/8 submit."
+  }
+}

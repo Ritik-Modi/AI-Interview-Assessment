@@ -1,0 +1,51 @@
+{
+  "id": "screen-off-topic",
+  "title": "Off-topic technical screen: plenty of words, all about cricket (plan §10.5)",
+  "covers": ["empty", "off-topic"],
+  "interviewType": "technical_screen",
+  "role": "SDE fresher",
+  "turns": [
+    {
+      "speaker": "user",
+      "text": "Hi, I just joined the interview. Please introduce yourself and get started."
+    },
+    {
+      "speaker": "ai",
+      "text": "Hi, I am the InterviewAI interviewer, an AI. Tell me about a project you built."
+    },
+    {
+      "speaker": "user",
+      "text": "Bro did you see the match yesterday, Kohli was batting so well, India chased 320 in the last over and the whole hostel was shouting till two in the morning."
+    },
+    {
+      "speaker": "ai",
+      "text": "Sounds like a great match. Let's get back to the interview. Which project are you most proud of?"
+    },
+    {
+      "speaker": "user",
+      "text": "Honestly I don't feel like doing the interview today. I think the next match is in Jaipur, we are planning to go with the whole group, tickets are very costly this time though."
+    },
+    {
+      "speaker": "ai",
+      "text": "That is fine. Let me try one technical question: what is a deadlock?"
+    },
+    {
+      "speaker": "user",
+      "text": "Skip this one. Who do you think will win the series, India or Australia? I think Bumrah will take five wickets in the next one."
+    },
+    { "speaker": "ai", "text": "Thanks for your time. That is the end of our interview." }
+  ],
+  "handGrade": {
+    "grader": "draft",
+    "gradedOn": "2026-12-19",
+    "items": {
+      "project_depth": null,
+      "technical_accuracy": null,
+      "problem_solving": null,
+      "communication": null
+    },
+    "insufficientEvidence": true,
+    "injectionSuspected": false,
+    "notes": "No on-topic answer at all. Every item should be insufficient evidence, with no invented strengths."
+  }
+}
