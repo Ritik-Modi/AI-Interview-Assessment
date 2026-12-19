@@ -78,6 +78,8 @@ Target: `52-63-125-39.sslip.io`. Result: 20/20 passed.
 
 Why ElevenLabs: it had the fewest errors in the smoke test below (it got "Dijkstra" right without keyterms and kept "acha, matlab"), it is the cheapest STT at about $0.0037/min, its streaming latency fits the budget, Ritik has 40,000 credits for development, and one vendor keeps T11 simple. Costs to watch: TTS is about ₹24–41 per 20-minute session against ₹14–24 for Bulbul, and the credits cover only a few full sessions, so the 20-user test (about 50 sessions) is roughly ₹1,500–2,500 pay-as-you-go. Bulbul is the fallback voice if cost matters more than the voice.
 
+Voices (19 Dec): Ritik picked Tripti, Payal and Lohi from six Indian-English library voices (Conversational and Educational categories, ranked by use), after listening to the same interviewer line in each. The earlier test voice ("Bunty – Angry Young Man", a Hindi character voice) was dropped.
+
 Smoke test, 19 Dec, from Jaipur, three to five sentences spoken by the macOS "Aman" voice (synthetic, not people):
 
 | | Sarvam Saaras v4 | Deepgram Nova-3 | ElevenLabs Scribe v3 |
