@@ -2,8 +2,11 @@
 // they should be spoken ("big O of n log n", "ten to the power five"), so the
 // prompt text is the reference transcript. Free prompts have no reference
 // until someone types one on the /refs page.
+//
+// Interviews are English only (D9), but candidates still say "haan", "acha"
+// and "matlab", so two read prompts carry those fillers.
 
-export type PromptKind = 'read-en' | 'read-hinglish' | 'free';
+export type PromptKind = 'read-en' | 'read-fillers' | 'free';
 
 export interface Prompt {
   id: string;
@@ -14,7 +17,7 @@ export interface Prompt {
   text: string;
   /** Free prompts only: a hint shown under the question. */
   hint?: string;
-  /** Hinglish answers expected (free prompts) or written (read prompts). */
+  /** Contains Hindi words, so WER uses the loose romanised key (vendors may write them in Devanagari). */
   hinglish: boolean;
   maxSec: number;
 }
@@ -46,21 +49,21 @@ export const PROMPTS: Prompt[] = [
     text: 'The TCP handshake has three steps, SYN, SYN-ACK and ACK, and it finishes before any data is sent.' },
   { id: 'p13', kind: 'read-en', topic: 'cs-core', hinglish: false, maxSec: 20,
     text: 'The database keeps a B+ tree index, and normalisation up to third normal form removes duplicate data.' },
-  { id: 'p14', kind: 'read-hinglish', topic: 'dsa', hinglish: true, maxSec: 25,
-    text: 'Mera approach ye hai ki pehle array ko sort karo, phir binary search lagao, toh total big O of n log n ho jayega.' },
-  { id: 'p15', kind: 'read-hinglish', topic: 'backend', hinglish: true, maxSec: 25,
-    text: 'Humne Node.js aur Express mein REST API banaya tha, aur MongoDB mein user ka data store kiya tha.' },
-  { id: 'p16', kind: 'read-hinglish', topic: 'cs-core', hinglish: true, maxSec: 25,
-    text: 'Deadlock tab hota hai jab do process ek dusre ke resource ka wait karte hain, aur koi bhi aage nahi badhta.' },
+  { id: 'p14', kind: 'read-fillers', topic: 'dsa', hinglish: true, maxSec: 25,
+    text: 'Haan, so basically my approach is, first I sort the array, then I do a binary search, so overall it is big O of n log n.' },
+  { id: 'p15', kind: 'read-fillers', topic: 'dsa', hinglish: true, maxSec: 25,
+    text: 'Acha, matlab you are asking about space? Okay, ek second. It is big O of n, because of the HashSet.' },
+  { id: 'p16', kind: 'read-en', topic: 'cs-core', hinglish: false, maxSec: 20,
+    text: 'A deadlock happens when each process waits for a resource the other one holds, so neither can move forward.' },
   { id: 'p17', kind: 'free', topic: 'backend', hinglish: false, maxSec: 45,
     text: 'Tell us about one project you built. What did it do, and what was the hardest part?',
-    hint: 'Answer naturally, about 30 seconds. English or Hinglish, whatever you would use in an interview.' },
+    hint: 'Answer naturally in English, about 30 seconds, as you would in an interview.' },
   { id: 'p18', kind: 'free', topic: 'dsa', hinglish: false, maxSec: 45,
     text: 'How would you find the first non-repeating character in a string? What is the time complexity?',
     hint: 'Explain it as you would to an interviewer, about 30 seconds.' },
-  { id: 'p19', kind: 'free', topic: 'cs-core', hinglish: true, maxSec: 45,
-    text: 'Hinglish mein bataiye: college mein aapko kaunsa subject sabse achha laga, aur kyun?',
-    hint: 'Hindi aur English mix karke bolein, jaise dost se baat karte hain. About 30 seconds.' },
+  { id: 'p19', kind: 'free', topic: 'cs-core', hinglish: false, maxSec: 45,
+    text: 'Which subject did you enjoy most in college, and why?',
+    hint: 'Answer in English, about 30 seconds. Do not worry about filler words.' },
   { id: 'p20', kind: 'free', topic: 'cs-core', hinglish: false, maxSec: 45,
     text: 'What happens when you type a URL into the browser and press Enter?',
     hint: 'Go as deep as you like, about 30 seconds.' },

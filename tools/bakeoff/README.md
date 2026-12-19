@@ -1,6 +1,6 @@
 # STT/TTS bake-off (T10)
 
-Compares Sarvam Saaras v4, Deepgram Nova-3 and ElevenLabs Scribe on Indian English and Hinglish interview speech, and Sarvam Bulbul v4 Flash against ElevenLabs Flash v2.5 for the interviewer voice. The result picks the vendors for D4 (see `docs/NOTES.md`, "STT/TTS bake-off").
+Compares Sarvam Saaras v4, Deepgram Nova-3 (multilingual and Indian-English modes) and ElevenLabs Scribe on Indian-English interview speech, and Sarvam Bulbul v4 Flash against ElevenLabs Flash v2.5 for the interviewer voice. The result picks the vendors for D4 (see `docs/NOTES.md`, "STT/TTS bake-off").
 
 Everything it writes goes to `tools/bakeoff/data/` (git-ignored): recordings, transcripts, votes, keys and the report. **Recordings are personal data.** Delete the folder when the test is done (the consent text promises within 60 days).
 
@@ -8,14 +8,14 @@ Everything it writes goes to `tools/bakeoff/data/` (git-ignored): recordings, tr
 
 | Metric | How |
 |---|---|
-| WER | Word error rate against the reference, corpus-level, per prompt kind. Both sides go through `lib/normalize.ts` first, so `O(n²)` = "big O of n squared" and `10^5` = "ten to the power five". Hinglish prompts compare a loose romanised key, so "है" = "hai". |
+| WER | Word error rate against the reference, corpus-level, per prompt kind. Both sides go through `lib/normalize.ts` first, so `O(n²)` = "big O of n squared" and `10^5` = "ten to the power five". The two prompts with Hindi fillers compare a loose romanised key, so "हाँ" = "haan". |
 | Tech-term recall | Of the terms from `evals/tech-terms.txt` (~300) found in the reference, the share also found in the transcript. Spacing and case are ignored ("use effect" = "useEffect"). |
 | Number accuracy | Numbers and complexity expressions ("o(n log n)", "10^5", "300") in the reference, matched whole. |
 | Streaming latency | Recordings are played to each vendor's WebSocket in real time. At the end of speech (found from the audio) the script sends the vendor's finalize (`Finalize` / `speech_end` / `commit`), as our VAD will in T11, and times the final transcript. Also first partial and connect time. |
 | TTS first byte | Time to the first MP3 byte over HTTP streaming, 10 interviewer lines × 3. |
 | TTS preference | Blind A/B listening page; order is random per line. |
 
-The 20 prompts are in `prompts.ts`: 13 English and 3 Hinglish sentences to read (written as they are spoken, so the text is the reference), and 4 free answers that need a typed reference.
+The 20 prompts are in `prompts.ts`: 16 English sentences to read (written as they are spoken, so the text is the reference), two of them with the Hindi fillers candidates use ("haan", "acha", "matlab"), and 4 free answers in English that need a typed reference. Interviews are English only (D9).
 
 ## Steps
 
@@ -86,5 +86,5 @@ BAKEOFF_DATA=/tmp/bk pnpm bakeoff:report
 - Deepgram streams with `endpointing=false` so every vendor finalizes on our signal. Sarvam streams in `endpointing=manual`, ElevenLabs in `commit_strategy=manual`.
 - "Finalize → final" excludes our own VAD hangover and the LLM; T11 measures those. The report's latency budget (STT final ≤ 400 ms, TTS first byte ≤ 350 ms) is our split of the 1.2 s M1 target, not a vendor figure.
 - Run the latency test from Jaipur on a normal connection, and once more from the Mumbai VM when it exists (T11), with a different `BAKEOFF_LOCATION`.
-- Hinglish WER is approximate: the loose key forgives spelling, so it slightly flatters every vendor equally. Tech-term recall and number accuracy are the sharper signals.
+- WER on the filler prompts is approximate: the loose key forgives spelling, so it slightly flatters every vendor equally. Tech-term recall and number accuracy are the sharper signals.
 - The end-of-speech detector is a simple energy threshold. On noisy recordings it may place end of speech late, which makes every vendor look a little faster, equally.

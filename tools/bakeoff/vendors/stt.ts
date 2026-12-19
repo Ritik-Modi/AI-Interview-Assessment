@@ -329,7 +329,7 @@ export const SYSTEMS: SttSystem[] = [
   mock('mock-b', 600),
 ];
 
-export const DEFAULT_SYSTEMS = ['sarvam', 'deepgram', 'elevenlabs'];
+export const DEFAULT_SYSTEMS = ['sarvam', 'deepgram', 'deepgram-en', 'elevenlabs'];
 
 export function systemById(id: string): SttSystem | undefined {
   return SYSTEMS.find((s) => s.id === id);

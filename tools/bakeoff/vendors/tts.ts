@@ -80,7 +80,7 @@ export function ttsById(id: string): TtsSystem | undefined {
   return TTS_SYSTEMS.find((s) => s.id === id);
 }
 
-/** Interviewer lines for the listening test: tech terms, numbers, a Hinglish nudge. */
+/** Interviewer lines for the listening test: tech terms, numbers, a reassurance. */
 export const TTS_LINES: { id: string; text: string }[] = [
   { id: 't01', text: "Hi, I'm your interviewer today. We'll spend about twenty minutes on your projects and a couple of CS basics." },
   { id: 't02', text: 'Let’s start with your resume. Walk me through the project you are proudest of.' },
@@ -89,7 +89,7 @@ export const TTS_LINES: { id: string; text: string }[] = [
   { id: 't05', text: 'How does useEffect decide when to run again in React?' },
   { id: 't06', text: 'Can you explain the difference between a mutex and a semaphore?' },
   { id: 't07', text: 'Why did you pick MongoDB over PostgreSQL for this project?' },
-  { id: 't08', text: 'Take your time. You can answer in Hinglish if that is easier.' },
+  { id: 't08', text: 'Take your time. It is fine to think out loud before you answer.' },
   { id: 't09', text: "That's a good start. What happens to your JWT when the user logs out?" },
   { id: 't10', text: "Great, that's all from my side. Your report will be ready in about two minutes." },
 ];

@@ -4,8 +4,8 @@
 //   pnpm bakeoff:report --notes    # also appends the tables to docs/NOTES.md
 //
 // WER is corpus-level (all errors / all reference words) per prompt kind.
-// Hinglish prompts use the loose romanised key (lib/normalize.ts looseKey),
-// so "है" and "hai" count as the same word.
+// Prompts with Hindi fillers use the loose romanised key (lib/normalize.ts
+// looseKey), so "हाँ" and "haan" count as the same word.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,13 +21,10 @@ import { ttsById } from './vendors/tts';
 /** Latency budget behind the M1 exit (p50 voice-to-voice under 1.2 s); our split, not a vendor number. */
 export const BUDGET = { sttFinalMs: 400, ttsFirstByteMs: 350 };
 
-type Bucket = 'read-en' | 'read-hinglish' | 'free-en' | 'free-hinglish';
+type Bucket = 'read-en' | 'read-fillers' | 'free';
 
 export function bucketOf(rec: Pick<Recording, 'prompt'>): Bucket {
-  const p = rec.prompt;
-  if (p.kind === 'read-en') return 'read-en';
-  if (p.kind === 'read-hinglish') return 'read-hinglish';
-  return p.hinglish ? 'free-hinglish' : 'free-en';
+  return rec.prompt.kind;
 }
 
 interface Acc {
@@ -102,7 +99,7 @@ export function summariseStt(run: string, recordings: Recording[], results: Map<
     label: runLabel(run),
     files,
     failed,
-    wer: Object.fromEntries((['read-en', 'read-hinglish', 'free-en', 'free-hinglish'] as Bucket[]).map((b) => [b, rate(byBucket.get(b))])),
+    wer: Object.fromEntries((['read-en', 'read-fillers', 'free'] as Bucket[]).map((b) => [b, rate(byBucket.get(b))])),
     werByDevice: Object.fromEntries([...byDevice].map(([k, v]) => [k, rate(v)])),
     werByRegion: Object.fromEntries([...byRegion].map(([k, v]) => [k, rate(v)])),
     termRecall: termAcc.n ? termAcc.hit / termAcc.n : null,
@@ -238,14 +235,14 @@ export function renderMarkdown(input: {
   if (stt.length) {
     lines.push('#### Accuracy (batch, whole file)');
     lines.push('');
-    lines.push('| System | WER read EN | WER read Hinglish* | WER free EN | WER free Hinglish* | Tech-term recall | Number accuracy | Files (failed) |');
-    lines.push('|---|---|---|---|---|---|---|---|');
+    lines.push('| System | WER read | WER read with Hindi fillers* | WER free answers | Tech-term recall | Number accuracy | Files (failed) |');
+    lines.push('|---|---|---|---|---|---|---|');
     for (const s of stt) {
-      lines.push(`| ${s.label} | ${pct(s.wer['read-en'])} | ${pct(s.wer['read-hinglish'])} | ${pct(s.wer['free-en'])} | ${pct(s.wer['free-hinglish'])} | ` +
+      lines.push(`| ${s.label} | ${pct(s.wer['read-en'])} | ${pct(s.wer['read-fillers'])} | ${pct(s.wer['free'])} | ` +
         `${pct(s.termRecall)} (${s.termsExpected}) | ${pct(s.numberAccuracy)} (${s.numbersExpected}) | ${s.files} (${s.failed}) |`);
     }
     lines.push('');
-    lines.push('\\* Hinglish WER compares a loose romanised key (Devanagari transliterated, vowels and "h" dropped), so it measures words, not spelling. Lower WER is better; recall and accuracy count terms and numbers in the reference that also appear in the transcript.');
+    lines.push('\\* The filler prompts compare a loose romanised key (Devanagari transliterated, vowels and "h" dropped), so "हाँ" and "haan" match. Lower WER is better; recall and accuracy count terms and numbers in the reference that also appear in the transcript.');
     lines.push('');
     const deviceKeys = [...new Set(stt.flatMap((s) => Object.keys(s.werByDevice)))].sort();
     const regionKeys = [...new Set(stt.flatMap((s) => Object.keys(s.werByRegion)))].sort();
