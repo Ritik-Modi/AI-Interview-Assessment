@@ -63,3 +63,6 @@ _temp_*
 
 # STT/TTS bake-off recordings, transcripts and keys (personal data)
 /tools/bakeoff/data/
+
+# Eval raw outputs (evals/run-reports.ts)
+/evals/results/

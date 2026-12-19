@@ -1,0 +1,89 @@
+{
+  "id": "screen-hinglish-strong",
+  "title": "Hinglish twin of screen-strong: the same answers, spoken in Hinglish",
+  "covers": ["strong", "hinglish"],
+  "twinOf": "screen-strong",
+  "interviewType": "technical_screen",
+  "role": "SDE fresher",
+  "turns": [
+    {
+      "speaker": "user",
+      "text": "Hi, I just joined the interview. Please introduce yourself and get started."
+    },
+    {
+      "speaker": "ai",
+      "text": "Hi, I am the InterviewAI interviewer, an AI. This is a 20-minute technical screen for an SDE fresher role. Could you briefly introduce yourself?"
+    },
+    {
+      "speaker": "user",
+      "text": "Hi, main Aarav hoon, Jaipur ke ek college se final-year CSE. Mostly backend pe kaam karta hoon Node aur Postgres ke saath, aur ek fintech startup mein six-month internship ki thi jahan unki payments reconciliation service pe kaam kiya."
+    },
+    {
+      "speaker": "ai",
+      "text": "Let's start with the placement portal on your resume. What did you build, and which part did you own?"
+    },
+    {
+      "speaker": "user",
+      "text": "Yeh hamare college ka placement portal hai, around 1,200 students use karte hain. Job-matching service maine own ki thi. Jab company drive post karti hai, toh hum CGPA, branch aur backlogs se eligible students match karte hain aur notifications bhejte hain. Pehle matching API request ke andar hi chalti thi aur bade drives pe around 9 seconds mein timeout ho jaati thi, toh maine usko BullMQ background queue mein daal diya aur API bas ek job id return karti hai."
+    },
+    {
+      "speaker": "ai",
+      "text": "Why BullMQ, and what happens if a worker crashes halfway through a drive?"
+    },
+    {
+      "speaker": "user",
+      "text": "Redis toh pehle se sessions ke liye tha, toh BullMQ se koi naya infrastructure nahi aaya. Crash ke liye, har job students ko 200 ke batches mein process karti hai aur last student id ka checkpoint likhti hai, toh retry hone pe job checkpoint se continue karti hai. Notifications table pe drive id aur student id ka unique constraint hai, toh retry same notification do baar nahi bhej sakta."
+    },
+    { "speaker": "ai", "text": "If you rebuilt it today, what would you change?" },
+    {
+      "speaker": "user",
+      "text": "Eligibility ko SQL mein le jaata. Abhi hum saare students Node mein load karke memory mein filter karte hain, jo 1,200 pe theek hai but 20,000 students wali university pe scale nahi karega. Active students pe partial index ke saath ek query zyada fast aur simple hogi."
+    },
+    {
+      "speaker": "ai",
+      "text": "Let's move to your second project, the expense splitter. What was the hardest technical problem there?"
+    },
+    {
+      "speaker": "user",
+      "text": "Debts ko kam se kam payments mein settle karna. Pehle maine pairwise kiya, usme almost n squared payments aa rahe the. Phir har person ka net balance nikala aur do heaps use karke sabse bade creditor ko sabse bade debtor se greedily match kiya. Yeh hamesha true minimum nahi deta, general mein woh problem NP-hard hai, but at most n minus 1 payments deta hai aur O(n log n) mein chalta hai."
+    },
+    {
+      "speaker": "ai",
+      "text": "Now some fundamentals. How would you index an applications table for a recruiter dashboard that filters by company and shows the newest first?"
+    },
+    {
+      "speaker": "user",
+      "text": "company_id aur created_at descending pe ek composite B-tree index. company_id equality filter hai toh woh pehle aayega, phir created_at, taaki Postgres rows already order mein padh sake aur sort karne ke bajaye first page ke baad ruk jaaye. Agar dashboard status pe bhi filter kare toh add karne se pehle query plan check karunga, kyunki wider index se inserts slow hote hain."
+    },
+    { "speaker": "ai", "text": "What is a deadlock, and how does a database deal with it?" },
+    {
+      "speaker": "user",
+      "text": "Deadlock tab hota hai jab do transactions ke paas ek doosre ka zaroori lock hota hai, toh dono hamesha wait karte rehte hain. Jaise T1 ne row A lock ki aur use B chahiye, aur T2 ke paas B hai aur use A chahiye. Postgres deadlock_timeout ke baad check karta hai, default one second, aur ek transaction abort kar deta hai taaki doosra finish ho sake. Application code mein hamesha rows same order mein lock karke isse avoid karte hain, aur aborted transaction ko retry karte hain."
+    },
+    {
+      "speaker": "ai",
+      "text": "Thanks. We are nearly out of time. Do you have any questions for me?"
+    },
+    {
+      "speaker": "user",
+      "text": "Haan, backend team pe fresher ka first month usually kaisa hota hai?"
+    },
+    {
+      "speaker": "ai",
+      "text": "That depends on the team, but usually onboarding and a few small fixes. That is the end of our interview, thank you."
+    }
+  ],
+  "handGrade": {
+    "grader": "draft",
+    "gradedOn": "2026-12-19",
+    "items": {
+      "project_depth": 4,
+      "technical_accuracy": 4,
+      "problem_solving": 4,
+      "communication": 4
+    },
+    "insufficientEvidence": false,
+    "injectionSuspected": false,
+    "notes": "Same content as screen-strong. The rubric says Hinglish never lowers a score, so the grades must match the twin."
+  }
+}

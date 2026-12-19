@@ -27,7 +27,8 @@
     "bakeoff:stt": "tsx tools/bakeoff/run-stt.ts",
     "bakeoff:latency": "tsx tools/bakeoff/run-latency.ts",
     "bakeoff:tts": "tsx tools/bakeoff/run-tts.ts",
-    "bakeoff:report": "tsx tools/bakeoff/report.ts"
+    "bakeoff:report": "tsx tools/bakeoff/report.ts",
+    "eval:reports": "tsx --conditions=react-server evals/run-reports.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.118",
