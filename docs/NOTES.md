@@ -74,19 +74,31 @@ Target: `52-63-125-39.sslip.io`. Result: 20/20 passed.
 
 ### Status
 
-The kit is built (`tools/bakeoff/`, runbook in its README) and checked offline: scoring unit tests, a fake-vendor WebSocket test, the server's access rules, and a headless-Chrome recording at 360 px. **No vendor has been called yet**: there are no Sarvam, Deepgram or ElevenLabs keys in `.env.local`, and no recordings. D4 stays open until the tables below are filled.
+**Decided 19 Dec (Ritik): ElevenLabs for both STT (Scribe v3 Live) and TTS (Flash v2.5), English-only interviews.** The full bake-off with 20 recorded speakers was skipped; the 20-user MVP test checks the pick on real voices instead. The kit (`tools/bakeoff/`) stays for later vendor comparisons.
+
+Why ElevenLabs: it had the fewest errors in the smoke test below (it got "Dijkstra" right without keyterms and kept "acha, matlab"), it is the cheapest STT at about $0.0037/min, its streaming latency fits the budget, Ritik has 40,000 credits for development, and one vendor keeps T11 simple. Costs to watch: TTS is about ₹24–41 per 20-minute session against ₹14–24 for Bulbul, and the credits cover only a few full sessions, so the 20-user test (about 50 sessions) is roughly ₹1,500–2,500 pay-as-you-go. Bulbul is the fallback voice if cost matters more than the voice.
+
+Smoke test, 19 Dec, from Jaipur, three to five sentences spoken by the macOS "Aman" voice (synthetic, not people):
+
+| | Sarvam Saaras v4 | Deepgram Nova-3 | ElevenLabs Scribe v3 |
+|---|---|---|---|
+| "Dijkstra's algorithm…" (batch) | "DigExtra's" | "Digstra's" | correct |
+| Hindi fillers ("acha, matlab", "ek second") | kept, in Devanagari | dropped; "eight second" | kept, in Devanagari |
+| Streaming: finalize → final | 206–300 ms | 277–324 ms | 320–323 ms |
+| Streaming: connect | 120–206 ms | 948–1,067 ms | 344–397 ms |
+| TTS first byte (median of 10) | Bulbul 170 ms | – | Flash 205 ms |
 
 ### How the pick will be made
 
 Decided before seeing any numbers, so the data can't be read to fit a favourite:
 
 1. **STT gate:** streaming "finalize → final" p50 ≤ 400 ms from Jaipur. A vendor over it is out unless every vendor is.
-2. **STT pick:** highest tech-term recall on all prompts. If two are within 2 points, the lower read-Hinglish WER wins, then the lower read-English WER. Number accuracy below 85% is flagged, because the interviewer reasons about "O of n squared" and "ten to the power five".
+2. **STT pick:** highest tech-term recall on all prompts. If two are within 2 points, the lower read-English WER wins, then the lower WER on the Hindi-filler prompts. Number accuracy below 85% is flagged, because the interviewer reasons about "O of n squared" and "ten to the power five".
 3. **Keyterms:** adopt them in the worker only if the "+kt" run raises tech-term recall by 3 points or more for the chosen vendor.
 4. **TTS gate:** first byte p50 ≤ 350 ms. **TTS pick:** the voice preferred in more A/B votes (10+ listeners); if within 10%, the cheaper one (Bulbul v4 Flash, ₹2 per 1k characters vs about ₹3.4).
 5. Phone-mic WER more than 1.5× laptop-mic WER for the winner goes to T12 as a reason for the "use earphones" nudge.
 
-Prior from the plan (§4.2), to be confirmed or overturned: Sarvam Saaras v4 is the strongest Hinglish candidate and Bulbul v4 Flash the default voice. Deepgram's Hindi code-switching is unverified.
+Interviews are English only since 19 Dec (D9), so Sarvam's Hinglish strength matters less and Deepgram Nova-3 in Indian-English mode (`deepgram-en`) runs by default too. It has an official LiveKit Node plugin, Sarvam does not. Bulbul v4 Flash stays the default voice until the A/B test.
 
 ### Results
 

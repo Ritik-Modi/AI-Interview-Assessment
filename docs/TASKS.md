@@ -11,12 +11,12 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
 | D1 | Database host | **Neon Postgres** (closest region to Mumbai) via **Drizzle + postgres-js**. Local Postgres 17 for dev and tests. Supabase was never provisioned, so no data moves. supabase-js is removed in T2. |
 | D2 | Auth | Keep Clerk. |
 | D3 | Text LLMs | AI SDK router (`lib/ai/models.ts`). Anthropic defaults (Haiku 5.5 / Sonnet 5.5), OpenAI as the configured fallback per task. No free tiers that train on data for real users (§4.10). |
-| D4 | Voice stack | LiveKit Agents for Node, self-hosted worker on a Mumbai VM, LiveKit Cloud media. STT and TTS vendors are picked by the T12 bake-off (Sarvam vs Deepgram). Browser Web Speech stays as a fallback behind a flag. |
+| D4 | Voice stack | LiveKit Agents for Node, self-hosted worker on a Mumbai VM, LiveKit Cloud media. STT and TTS: **ElevenLabs for both** (Ritik, 19 Dec): Scribe v3 Live (`scribe_v3_live`, realtime WebSocket) for STT and Flash v2.5 (`eleven_flash_v2_5`) with an Indian-English voice (`ELEVENLABS_TTS_VOICE_ID`) for TTS. Provisional: the 20-user MVP test checks it on real voices, and STT/TTS sit behind a small interface so Sarvam or Deepgram can replace either side. Browser Web Speech stays as a fallback behind a flag. |
 | D5 | Code execution | Self-hosted Piston on an isolated Linux VM with no egress, behind our own executor API with a queue. There is no Docker on the Mac, so dev runs against the VM (or Docker Desktop if Ritik installs it). |
 | D6 | Problem format | stdin/stdout only in v1. Languages: C++, Java, Python, JavaScript. Exceptions: LLD problems use a small per-language driver (T16a), and DB design and SQL problems run on a sandboxed Postgres (T16b). |
 | D7 | Content | Mix of two kinds (Ritik, 15 Dec). **Seeded problems** solved in-app: original problems plus Apache/MIT sources with attribution. **Linked problems**: LeetCode and Codeforces metadata, tags, ratings and URLs shown with a "Solve on" link, plus user stats. Never store their statement text (§7.5). |
 | D8 | Payments | Polar, priced in INR, behind a `billing` interface. Smallest purchase ₹299 (§9.3). |
-| D9 | Interview language | The AI speaks English and accepts Hinglish answers. |
+| D9 | Interview language | English only (Ritik, 19 Dec): the AI speaks English and asks for answers in English. Hindi fillers and short phrases ("haan", "acha", "matlab", "ek second") still have to transcribe cleanly and must not stop the AI. Hinglish answers may come back later as an option if users ask for it. |
 | D10 | Age gate | 18+ at launch (§8.3). |
 | D11 | First tracks | SDE fresher and Frontend. Non-tech tracks after launch, chosen from sign-up data. |
 | D12 | Brand | Working name "InterviewAI" in code and UI copy. One config constant, so a rename is cheap. |
@@ -252,7 +252,7 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
     - **Not run:** `pnpm build` and the integration tests (Turbopack does not build in a worktree, and the shared `interview_test` DB has main's migration 0005, which clashes with T8's). Neither covers `evals/`.
     - **Left for Ritik:** hand-grade the 10 cases (replace `"grader": "draft"`), add cases toward 30, then rerun `pnpm eval:reports --notes`. Merge T8 (renumbered to 0006) before this branch.
 
-- [ ] **T10 👤 STT/TTS bake-off kit**
+- [x] **T10 👤 STT/TTS bake-off kit**
   - `tools/bakeoff/`: a recording page that captures 20 prompts per speaker (laptop and phone mic), and scripts that send each recording to Sarvam Saaras v4, Deepgram Nova-3 and ElevenLabs Scribe.
   - Computes WER, tech-term recall (the ~300-term list from §10.4, stored in `evals/tech-terms.txt`) and number accuracy. Produces a TTS A/B listening page (Bulbul v4 Flash vs one alternative).
   - Measures end-of-speech → first-audio latency from India.
@@ -263,9 +263,11 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
     - **Not done:** no keys and no recordings, so no vendor has been called. The API parameters come from the vendors' docs (19 Dec) and may need a fix on first real call (README "Notes and limits"). The decision rule for the pick is written in `docs/NOTES.md` before any data.
     - **👤 Ritik:** add `SARVAM_API_KEY`, `DEEPGRAM_API_KEY`, `ELEVENLABS_API_KEY`, `ELEVENLABS_TTS_VOICE_ID` to `.env.local`; record about 20 people; type the free-answer references; run the scripts; confirm the pick (closes D4).
     - **For T11:** reuse `vendors/stt.ts` stream adapters (URL, auth header, finalize message, event parsing) as the starting point for the custom STT plugin; finalize on our VAD, as the latency test does.
+    - **Closed 19 Dec (Ritik):** ElevenLabs for STT and TTS (D4), English-only interviews (D9). The 20-person bake-off was skipped; the 20-user MVP test replaces it, using T11's per-turn timings and saved transcripts. Keys for all three vendors are in `.env.local`, and a live smoke test passed on all of them (results in `docs/NOTES.md`). Rerun the kit (`pnpm bakeoff:*`) whenever a vendor change is on the table.
 
 - [ ] **T11 👤 LiveKit voice agent worker**
   - `agent/` package using `@livekit/agents` (Node): room join, Silero VAD with the turn detector, barge-in, backchannel handling ("hmm", "haan", "acha" must not stop the AI), short first sentence, streaming of LLM output to TTS at sentence boundaries, cached filler audio.
+  - English only (D9). Keep the backchannel list above, and make sure Hindi fillers in an English answer do not end the turn or produce junk text.
   - Custom STT and TTS plugins for the T10 winners over WebSocket. If the Node plugin work goes past about 4 evenings, stop and report so Ritik can decide on a Python worker (plan §4.1).
   - The interview logic comes from T7's engine. The worker stays thin.
   - Writes transcripts per turn and per-turn timings (VAD end → STT final → LLM first token → TTS first byte) into a `voice_turn_metrics` table.
