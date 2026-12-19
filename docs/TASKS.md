@@ -250,6 +250,12 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
   - Computes WER, tech-term recall (the ~300-term list from §10.4, stored in `evals/tech-terms.txt`) and number accuracy. Produces a TTS A/B listening page (Bulbul v4 Flash vs one alternative).
   - Measures end-of-speech → first-audio latency from India.
   - 👤 Ritik records about 20 people and adds the vendor keys. The thread writes the result table and recommends vendors in `docs/NOTES.md`. Ritik confirms the pick (closes D4).
+  - **Handoff (T10, kit built; vendor runs and the pick still open)**
+    - **Built:** `tools/bakeoff/` (runbook in its README). `pnpm bakeoff:record [--https]` serves the recording page (20 prompts from `prompts.ts`, 16 kHz WAV, consent, self-delete), `/refs` (admin: type free-answer references) and `/listen` (blind TTS A/B). `pnpm bakeoff:stt | bakeoff:latency | bakeoff:tts | bakeoff:report [--notes]`. Each prints cost and needs `--yes`; results are cached in `tools/bakeoff/data/` (git-ignored). `evals/tech-terms.txt` has ~300 terms in topics.
+    - **Scoring** (`tools/bakeoff/lib/`): shared normaliser (number words, big-O and powers, British spelling, Devanagari transliteration), WER, loose Hinglish WER, tech-term recall, number accuracy. 32 unit tests, including a fake Deepgram WebSocket.
+    - **Not done:** no keys and no recordings, so no vendor has been called. The API parameters come from the vendors' docs (19 Dec) and may need a fix on first real call (README "Notes and limits"). The decision rule for the pick is written in `docs/NOTES.md` before any data.
+    - **👤 Ritik:** add `SARVAM_API_KEY`, `DEEPGRAM_API_KEY`, `ELEVENLABS_API_KEY`, `ELEVENLABS_TTS_VOICE_ID` to `.env.local`; record about 20 people; type the free-answer references; run the scripts; confirm the pick (closes D4).
+    - **For T11:** reuse `vendors/stt.ts` stream adapters (URL, auth header, finalize message, event parsing) as the starting point for the custom STT plugin; finalize on our VAD, as the latency test does.
 
 - [ ] **T11 👤 LiveKit voice agent worker**
   - `agent/` package using `@livekit/agents` (Node): room join, Silero VAD with the turn detector, barge-in, backchannel handling ("hmm", "haan", "acha" must not stop the AI), short first sentence, streaming of LLM output to TTS at sentence boundaries, cached filler audio.

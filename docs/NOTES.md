@@ -69,3 +69,25 @@ Target: `52-63-125-39.sslip.io`. Result: 20/20 passed.
 | 50 concurrent submissions: queued, none lost | pass | 50/50 correct |
 | Missing or wrong secret is refused | pass | 401/401 |
 | Piston and Redis ports are not reachable from the internet | pass | all closed |
+
+## STT/TTS bake-off (T10)
+
+### Status
+
+The kit is built (`tools/bakeoff/`, runbook in its README) and checked offline: scoring unit tests, a fake-vendor WebSocket test, the server's access rules, and a headless-Chrome recording at 360 px. **No vendor has been called yet**: there are no Sarvam, Deepgram or ElevenLabs keys in `.env.local`, and no recordings. D4 stays open until the tables below are filled.
+
+### How the pick will be made
+
+Decided before seeing any numbers, so the data can't be read to fit a favourite:
+
+1. **STT gate:** streaming "finalize → final" p50 ≤ 400 ms from Jaipur. A vendor over it is out unless every vendor is.
+2. **STT pick:** highest tech-term recall on all prompts. If two are within 2 points, the lower read-Hinglish WER wins, then the lower read-English WER. Number accuracy below 85% is flagged, because the interviewer reasons about "O of n squared" and "ten to the power five".
+3. **Keyterms:** adopt them in the worker only if the "+kt" run raises tech-term recall by 3 points or more for the chosen vendor.
+4. **TTS gate:** first byte p50 ≤ 350 ms. **TTS pick:** the voice preferred in more A/B votes (10+ listeners); if within 10%, the cheaper one (Bulbul v4 Flash, ₹2 per 1k characters vs about ₹3.4).
+5. Phone-mic WER more than 1.5× laptop-mic WER for the winner goes to T12 as a reason for the "use earphones" nudge.
+
+Prior from the plan (§4.2), to be confirmed or overturned: Sarvam Saaras v4 is the strongest Hinglish candidate and Bulbul v4 Flash the default voice. Deepgram's Hindi code-switching is unverified.
+
+### Results
+
+Paste `pnpm bakeoff:report --notes` output here (it appends a dated "Bake-off run" block), then write the recommendation under it.
