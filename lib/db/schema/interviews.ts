@@ -45,6 +45,9 @@ export const interviews = pgTable(
     context_pack: jsonb('context_pack').$type<ContextPack>(),
     round_state: jsonb('round_state').$type<RoundState>(),
     round_summary: jsonb('round_summary').$type<RoundSummary>(),
+    // Interviewer voice key (lib/voice/voices.ts), picked before a voice
+    // interview starts and kept for reconnects. Null = the default voice.
+    voice: text('voice'),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

@@ -24,7 +24,7 @@ import {
 } from '../schema';
 import { isUuid } from './ids';
 
-export type InterviewPatch = Partial<Pick<NewInterview, 'status' | 'score' | 'ended_at'>>;
+export type InterviewPatch = Partial<Pick<NewInterview, 'status' | 'score' | 'ended_at' | 'voice'>>;
 
 // ─── interviews ─────────────────────────────────────────────────────────
 
@@ -171,6 +171,33 @@ export async function insertTranscriptTurn(
   if (!(await ownsInterview(userId, input.interview_id))) return null;
   const [row] = await getDb().insert(transcripts).values(input).returning();
   return row;
+}
+
+/**
+ * Replaces the text of one interviewer turn. The voice worker uses it when
+ * the candidate barges in, so the transcript keeps what was heard, not what
+ * was generated. Candidate turns are never changed. Returns false (and
+ * writes nothing) if the interview isn't the user's or the turn isn't an AI turn.
+ */
+export async function updateAiTurnText(
+  userId: string,
+  interviewId: string,
+  turnIndex: number,
+  text: string,
+): Promise<boolean> {
+  if (!(await ownsInterview(userId, interviewId))) return false;
+  const rows = await getDb()
+    .update(transcripts)
+    .set({ text })
+    .where(
+      and(
+        eq(transcripts.interview_id, interviewId),
+        eq(transcripts.turn_index, turnIndex),
+        eq(transcripts.speaker, 'ai'),
+      ),
+    )
+    .returning({ id: transcripts.id });
+  return rows.length > 0;
 }
 
 /** The interview's turns in order, or [] if it isn't the user's. */

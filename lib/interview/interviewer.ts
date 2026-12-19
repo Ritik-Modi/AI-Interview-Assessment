@@ -14,16 +14,40 @@ import { modelFor } from '@/lib/ai/models';
 import { neutralizeTags, type TurnLike } from './prompt';
 import { summaryUpdateSchema, type RoundSummary, type SummaryUpdate } from './summary';
 
+/**
+ * One interviewer turn, streamed. A failure before any text is retried once:
+ * gpt-oss on Groq now and then emits a tool call ("Tool choice is none, but
+ * model called a tool"), and a second try nearly always works. After text
+ * has gone out, an error is thrown as is.
+ */
 export async function* streamInterviewerTurn(
   system: string,
   messages: ModelMessage[],
 ): AsyncGenerator<string> {
+  for (let attempt = 1; ; attempt++) {
+    let yielded = false;
+    try {
+      for await (const chunk of streamOnce(system, messages)) {
+        yielded = true;
+        yield chunk;
+      }
+      return;
+    } catch (err) {
+      if (yielded || attempt >= 2) throw err;
+      console.warn('[interview] interviewer model failed, retrying', (err as Error).message);
+    }
+  }
+}
+
+async function* streamOnce(system: string, messages: ModelMessage[]): AsyncGenerator<string> {
   // streamText reports errors through onError instead of throwing, so
   // capture and rethrow; otherwise the route would save an empty AI turn.
   let streamError: unknown = null;
   const result = streamText({
     model: modelFor('interview'),
     maxOutputTokens: 300,
+    // Spoken replies need a fast first token: no long hidden reasoning (gpt-oss on Groq).
+    providerOptions: { groq: { reasoningEffort: 'low' } },
     instructions: {
       role: 'system',
       content: system,

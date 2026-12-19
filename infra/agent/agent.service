@@ -1,0 +1,32 @@
+[Unit]
+Description=InterviewAI voice worker (LiveKit agent)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=agent
+Group=agent
+WorkingDirectory=/opt/agent
+EnvironmentFile=/etc/interviewai-agent.env
+# HOME holds the turn-detector model cache (~/.cache/huggingface).
+Environment=HOME=/opt/agent
+# Filler audio cache (agent/filler-audio.ts) goes to $CACHE_DIRECTORY.
+CacheDirectory=interviewai-agent
+# "start" = production mode: info-level logs (debug logs would include transcripts).
+ExecStart=/usr/bin/node /opt/agent/main.mjs start
+Restart=always
+RestartSec=2
+# On stop the worker stops taking jobs and lets running interviews finish.
+KillSignal=SIGTERM
+TimeoutStopSec=1800
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/agent/.cache
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# Turn detector (~400 MB) + VAD + a few job processes.
+MemoryMax=3G
+
+[Install]
+WantedBy=multi-user.target

@@ -2,12 +2,24 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { looseKey, normalizeText } from './normalize';
-import { transliterate } from './translit';
-import { compact, containsTerm, errorsOf, numberAccuracy, parseTerms, percentile, termRecall, wer, werCounts } from './score';
+import { transliterate } from '../../../lib/voice/translit';
+import {
+  compact,
+  containsTerm,
+  errorsOf,
+  numberAccuracy,
+  parseTerms,
+  percentile,
+  termRecall,
+  wer,
+  werCounts,
+} from './score';
 import { normalizeTokens } from './normalize';
 import { PROMPTS } from '../prompts';
 
-const TERMS = parseTerms(fs.readFileSync(path.join(__dirname, '../../../evals/tech-terms.txt'), 'utf8'));
+const TERMS = parseTerms(
+  fs.readFileSync(path.join(__dirname, '../../../evals/tech-terms.txt'), 'utf8'),
+);
 
 describe('normalizeText', () => {
   it.each([
@@ -46,8 +58,15 @@ describe('normalizeText', () => {
 describe('transliterate + looseKey', () => {
   it('maps common Hindi words to the same loose key as their romanised spelling', () => {
     const pairs: [string, string][] = [
-      ['है', 'hai'], ['पहले', 'pehle'], ['करो', 'karo'], ['में', 'mein'], ['नहीं', 'nahi'],
-      ['मेरा', 'mera'], ['फिर', 'phir'], ['दूसरे', 'dusre'], ['ज़्यादा', 'zyada'],
+      ['है', 'hai'],
+      ['पहले', 'pehle'],
+      ['करो', 'karo'],
+      ['में', 'mein'],
+      ['नहीं', 'nahi'],
+      ['मेरा', 'mera'],
+      ['फिर', 'phir'],
+      ['दूसरे', 'dusre'],
+      ['ज़्यादा', 'zyada'],
     ];
     for (const [dev, rom] of pairs) {
       expect([dev, looseKey(normalizeText(dev))]).toEqual([dev, looseKey(normalizeText(rom))]);
@@ -61,9 +80,24 @@ describe('transliterate + looseKey', () => {
 
 describe('werCounts', () => {
   it('counts substitutions, deletions and insertions', () => {
-    expect(werCounts(['a', 'b', 'c'], ['a', 'x', 'c', 'd'])).toEqual({ substitutions: 1, deletions: 0, insertions: 1, refWords: 3 });
-    expect(werCounts(['a', 'b'], [])).toEqual({ substitutions: 0, deletions: 2, insertions: 0, refWords: 2 });
-    expect(werCounts([], ['a'])).toEqual({ substitutions: 0, deletions: 0, insertions: 1, refWords: 0 });
+    expect(werCounts(['a', 'b', 'c'], ['a', 'x', 'c', 'd'])).toEqual({
+      substitutions: 1,
+      deletions: 0,
+      insertions: 1,
+      refWords: 3,
+    });
+    expect(werCounts(['a', 'b'], [])).toEqual({
+      substitutions: 0,
+      deletions: 2,
+      insertions: 0,
+      refWords: 2,
+    });
+    expect(werCounts([], ['a'])).toEqual({
+      substitutions: 0,
+      deletions: 0,
+      insertions: 1,
+      refWords: 0,
+    });
   });
 
   it('is zero for equivalent spellings', () => {
@@ -99,7 +133,11 @@ describe('tech terms', () => {
   });
 
   it('reports missed terms', () => {
-    const r = termRecall("Dijkstra's algorithm uses a min heap", 'dikstra algorithm uses a min heap', TERMS);
+    const r = termRecall(
+      "Dijkstra's algorithm uses a min heap",
+      'dikstra algorithm uses a min heap',
+      TERMS,
+    );
     expect(r.expected).toContain('Dijkstra');
     expect(r.missed).toContain('Dijkstra');
     expect(r.recalled).toContain('min heap');
@@ -118,7 +156,9 @@ describe('numberAccuracy', () => {
     expect(numberAccuracy('big O of n squared', 'O(n²)').missed).toEqual([]);
     expect(numberAccuracy('big O of n squared', 'O(n)').missed).toEqual(['o(n pow 2)']);
     expect(numberAccuracy('up to ten to the power five', 'up to 10^5').matched).toEqual(['10^5']);
-    expect(numberAccuracy('up to ten to the power five', 'up to 10 power 5').matched).toEqual(['10^5']);
+    expect(numberAccuracy('up to ten to the power five', 'up to 10 power 5').matched).toEqual([
+      '10^5',
+    ]);
     expect(numberAccuracy('up to ten to the power five', 'up to 105').missed).toEqual(['10^5']);
   });
 

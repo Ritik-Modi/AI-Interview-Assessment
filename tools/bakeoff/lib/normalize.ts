@@ -4,30 +4,71 @@
 // "10^5" = "ten to the power five", "useEffect" vs "use effect" is handled by
 // the term matcher, not here).
 
-import { transliterate } from './translit';
+import { transliterate } from '../../../lib/voice/translit';
 
 const FILLERS = new Set(['um', 'umm', 'uh', 'uhh', 'hmm', 'hm', 'er', 'erm', 'ah', 'mm']);
 
 const UNITS: Record<string, number> = {
-  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
-  ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
-  seventeen: 17, eighteen: 18, nineteen: 19,
+  zero: 0,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
 };
 const TENS: Record<string, number> = {
-  twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90,
 };
 const SCALES: Record<string, number> = {
-  thousand: 1_000, lakh: 100_000, lakhs: 100_000, million: 1_000_000, crore: 10_000_000, crores: 10_000_000,
+  thousand: 1_000,
+  lakh: 100_000,
+  lakhs: 100_000,
+  million: 1_000_000,
+  crore: 10_000_000,
+  crores: 10_000_000,
 };
 
 const SUPERSCRIPTS: Record<string, string> = {
-  '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9',
+  '⁰': '0',
+  '¹': '1',
+  '²': '2',
+  '³': '3',
+  '⁴': '4',
+  '⁵': '5',
+  '⁶': '6',
+  '⁷': '7',
+  '⁸': '8',
+  '⁹': '9',
 };
 
 /** Character-level clean-up; returns lower-case words separated by spaces. */
 function cleanChars(input: string): string {
   // Superscripts first: NFKC would turn "n²" into "n2".
-  let s = input.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (m) => ' ^' + [...m].map((c) => SUPERSCRIPTS[c]).join('') + ' ');
+  let s = input.replace(
+    /[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g,
+    (m) => ' ^' + [...m].map((c) => SUPERSCRIPTS[c]).join('') + ' ',
+  );
   s = transliterate(s.normalize('NFKC'));
   s = s.toLowerCase();
   s = s.replace(/[’‘`]/g, "'");
@@ -109,7 +150,13 @@ function numberWordsToDigits(tokens: string[]): string[] {
       lastKind = 'scale';
       continue;
     }
-    if (t === 'and' && active && lastKind === 'hundred' && tokens[i + 1] && (tokens[i + 1] in UNITS || tokens[i + 1] in TENS)) {
+    if (
+      t === 'and' &&
+      active &&
+      lastKind === 'hundred' &&
+      tokens[i + 1] &&
+      (tokens[i + 1] in UNITS || tokens[i + 1] in TENS)
+    ) {
       continue; // "three hundred and five"
     }
     flush();

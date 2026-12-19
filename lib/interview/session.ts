@@ -2,8 +2,8 @@
 // session.ts — runs one request against the round engine: loads the
 // interview's pack, state and transcript, applies the event, saves the new
 // state (conditional on seq), and writes transcript turns. Transport-free:
-// the HTTP route streams the result; the voice worker (T11) can call the
-// same functions.
+// the HTTP route streams the result; the voice worker (agent/, T11) calls
+// the same functions.
 //
 // Events:
 //   start   — first call: create the state, greet. A repeat start (page
@@ -21,6 +21,7 @@ import {
   saveRoundState,
   saveRoundSummary,
   setContextPack,
+  updateAiTurnText,
   type InterviewPatch,
 } from '@/lib/db/repo/interviews';
 import { getLatestReadyResume, getResume, updateResume } from '@/lib/db/repo/resumes';
@@ -56,6 +57,10 @@ export type TurnResult =
       /** Yields the reply; when it finishes, the turn and the new state are saved. */
       chunks: AsyncGenerator<string>;
       phase: PhasePlan;
+      /** Transcript turn index of the candidate's turn (the greeting request on start). */
+      userTurnIndex: number;
+      /** Transcript turn index the reply is saved under once the stream finishes. */
+      aiTurnIndex: number;
       /** Set when this reply closes the interview. */
       ended: EndReason | null;
     }
@@ -234,7 +239,32 @@ export async function runTurn(
     if (!saved) console.error('[interview] round state changed during a turn', interview.id);
   }
 
-  return { kind: 'stream', chunks: chunks(), phase, ended };
+  return {
+    kind: 'stream',
+    chunks: chunks(),
+    phase,
+    ended,
+    userTurnIndex: userIndex,
+    aiTurnIndex: userIndex + 1,
+  };
+}
+
+/** Saved in place of an interviewer turn the candidate cut off before any of it played. */
+export const UNHEARD_REPLY = '(interrupted before speaking)';
+
+/**
+ * After a barge-in, keeps only what the candidate heard of an interviewer
+ * turn, so the transcript, the report and the next turn's history match the
+ * call. Call it after the turn's stream has finished (and been saved).
+ */
+export async function recordHeardReply(
+  userId: string,
+  interviewId: string,
+  aiTurnIndex: number,
+  heard: string,
+): Promise<boolean> {
+  const text = heard.trim() ? `${heard.trim()} …` : UNHEARD_REPLY;
+  return updateAiTurnText(userId, interviewId, aiTurnIndex, text);
 }
 
 /**

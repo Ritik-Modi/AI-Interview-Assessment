@@ -1,0 +1,24 @@
+{
+  "name": "interviewai-voice-agent",
+  "private": true,
+  "type": "module",
+  "description": "Runtime dependencies of the bundled voice worker (scripts/agent-build.mjs checks this list and the versions against the root package.json).",
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.118",
+    "@ai-sdk/google": "^4.0.139",
+    "@ai-sdk/groq": "^4.0.95",
+    "@ai-sdk/openai": "^4.0.132",
+    "@livekit/agents": "1.12.1",
+    "@livekit/agents-plugin-elevenlabs": "1.12.1",
+    "@livekit/agents-plugin-livekit": "1.12.1",
+    "@livekit/agents-plugin-silero": "1.12.1",
+    "@livekit/rtc-node": "^1.2.4",
+    "ai": "^7.1.3",
+    "drizzle-orm": "^0.45.4",
+    "postgres": "^4.3.0",
+    "zod": "^4.4.3"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

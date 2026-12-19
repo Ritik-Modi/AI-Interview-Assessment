@@ -50,6 +50,13 @@
       "when": 1797659576790,
       "tag": "0006_rubric_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797671813617,
+      "tag": "0007_voice_turn_metrics",
+      "breakpoints": true
     }
   ]
 }

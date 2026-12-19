@@ -54,6 +54,7 @@ _temp_*
 
 # Executor build output
 /executor/dist
+/agent/dist
 
 # Playwright e2e
 /.next-e2e/

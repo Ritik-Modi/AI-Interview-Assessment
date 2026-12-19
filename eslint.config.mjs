@@ -19,6 +19,7 @@ const eslintConfig = defineConfig([
     "coverage/**",
     // Executor build output, and harness scripts that run inside Piston (CommonJS, not app code).
     "executor/dist/**",
+    "agent/dist/**",
     // Playwright e2e output and its separate Next build folder.
     ".next-e2e/**",
     "test-results/**",
