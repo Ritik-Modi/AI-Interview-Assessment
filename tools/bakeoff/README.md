@@ -1,6 +1,6 @@
 # STT/TTS bake-off (T10)
 
-Compares Sarvam Saaras v4, Deepgram Nova-3 and ElevenLabs Scribe on Indian English and Hinglish interview speech, and Sarvam Bulbul v4 Flash against ElevenLabs Flash v2.5 for the interviewer voice. The result picks the vendors for D4 (see `docs/NOTES.md`, "STT/TTS bake-off").
+Compares Sarvam Saaras v4, Deepgram Nova-3 and ElevenLabs Scribe on Indian English and Hinglish interview speech, and three interviewer voices: Sarvam Bulbul v4 Flash, ElevenLabs Flash v2.5 and Caramel-2 (open source, runs on a Mac). The interviewer speaks English only (D9), so an English-only voice qualifies. The result picks the vendors for D4 (see `docs/NOTES.md`, "STT/TTS bake-off").
 
 Everything it writes goes to `tools/bakeoff/data/` (git-ignored): recordings, transcripts, votes, keys and the report. **Recordings are personal data.** Delete the folder when the test is done (the consent text promises within 60 days).
 
@@ -65,9 +65,27 @@ Extra STT configs: `--systems sarvam-auto,sarvam-en,sarvam-translit,deepgram-en`
 
 Sarvam's ₹100 sign-up credit covers about 200 minutes at ₹0.49/min. 20 sessions × 20 prompts is about 80 minutes for one batch run, so plain + keyterms + latency fits, extra Sarvam configs may not.
 
-### 5. Listening test
+### 5. Caramel-2 (optional, free, local)
 
-After `pnpm bakeoff:tts --yes`, share `/listen?k=<participant key>` with 10 or more listeners. Then re-run the report.
+[Caramel-2](https://huggingface.co/naklecha/caramel-2) (Cloudy, Apache-2.0) is a 1.1B English TTS model for Apple Silicon Macs. It is set up in `~/code/caramel-2` (code, a Python 3.12 venv and 2.2 GB of weights). To set it up again:
+
+```
+git clone https://github.com/naklecha/caramel-2.git ~/code/caramel-2 && cd ~/code/caramel-2
+uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requirements.txt
+.venv/bin/hf download naklecha/caramel-2 config.json tokenizer.json model.safetensors vocoder.safetensors voices.safetensors --local-dir weights
+```
+
+Start its server in a second terminal before `pnpm bakeoff:tts`; the TTS run skips it when the server is down:
+
+```
+~/code/caramel-2/.venv/bin/python tools/bakeoff/caramel_server.py    # http://127.0.0.1:5181
+```
+
+`CARAMEL_VOICE=caramel-2-male` switches the voice. Measured on the M4 MacBook (19 Dec): first byte p50 209 ms over 30 requests, about 1.9 s to make 3.4 s of audio. Limits from its model card: English only, two voices with no Indian accent, about 1 in 10 numbers or letters wrong, tested only on macOS (our servers are Linux), and up to 5.3 GB of memory per process.
+
+### 6. Listening test
+
+After `pnpm bakeoff:tts --yes`, share `/listen?k=<participant key>` with 10 or more listeners. With three voices, each listener hears every pair, about three lines each. Then re-run the report.
 
 ### Offline dry run (no keys, no people)
 
