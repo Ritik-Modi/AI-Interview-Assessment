@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildGreetingMessages } from '@/lib/services/voice-interview';
+import { GREETING_USER_MESSAGE } from '@/lib/interview/prompt';
 import {
   buildEvidence,
   candidateWordCount,
@@ -11,7 +11,7 @@ import {
 
 describe('buildEvidence', () => {
   it('labels turns T<turn_index> in order and marks the canned greeting as the app', () => {
-    const greeting = buildGreetingMessages()[0].content;
+    const greeting = GREETING_USER_MESSAGE;
     const ev = buildEvidence([
       { turn_index: 1, speaker: 'ai', text: 'Hi, I am Alex.' },
       { turn_index: 0, speaker: 'user', text: greeting },
@@ -26,7 +26,7 @@ describe('buildEvidence', () => {
   });
 
   it('knows the interview greeting the app writes as a user turn', () => {
-    for (const m of buildGreetingMessages()) expect(SYNTHETIC_USER_TURNS.has(m.content)).toBe(true);
+    expect(SYNTHETIC_USER_TURNS.has(GREETING_USER_MESSAGE)).toBe(true);
   });
 
   it('adds one submission per problem as S<n>, with facts in meta and the code as text', () => {

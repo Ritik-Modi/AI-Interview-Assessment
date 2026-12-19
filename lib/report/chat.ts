@@ -2,7 +2,7 @@
 // the chat in the transcript and the stored report. Pure.
 
 import { z } from 'zod';
-import { INTERVIEWER_NAME } from '@/lib/services/voice-interview';
+import { INTERVIEWER_NAME } from '@/lib/interview/prompt';
 import { escapeData } from './assemble';
 import type { Evidence } from './evidence';
 
