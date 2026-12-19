@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseDispatchMetadata, roomNameFor } from './room';
+import { interviewIdFromRoom, parseDispatchMetadata, roomNameFor } from './room';
 import { chooseVoice, DEFAULT_VOICE, isVoiceKey, voiceFor } from './voices';
 
 describe('voices', () => {
@@ -25,8 +25,11 @@ describe('voices', () => {
 describe('room', () => {
   const id = '5b0c5f53-2a7e-4b8e-9f43-0d6f1c2a9b11';
 
-  it('names one room per interview', () => {
-    expect(roomNameFor(id)).toBe(`interview-${id}`);
+  it('names a fresh room per join and reads the interview id back', () => {
+    expect(roomNameFor(id, 'a1b2')).toBe(`interview-${id}.a1b2`);
+    expect(interviewIdFromRoom(roomNameFor(id, 'a1b2'))).toBe(id);
+    expect(interviewIdFromRoom(`interview-${id}`)).toBeNull();
+    expect(interviewIdFromRoom(`other-${id}.a1b2`)).toBeNull();
   });
 
   it('reads the interview id from dispatch metadata and rejects anything else', () => {

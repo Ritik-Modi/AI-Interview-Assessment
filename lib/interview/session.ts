@@ -111,6 +111,7 @@ export async function ensureContextPack(
     resume,
     projects: projects ?? [],
     weakSkills: await getRecentWeakTags(userId),
+    warmUp: interview.warm_up,
   });
   await setContextPack(userId, interview.id, pack);
   return pack;

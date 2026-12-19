@@ -2,7 +2,8 @@
 // candidate joins a real LiveKit room, speaks pre-rendered answers (macOS
 // `say`, Indian English voice) and listens to the interviewer. Checks the
 // greeting, a mid-thought pause, backchannels while the AI speaks, a
-// barge-in, and the saved transcript and per-turn timings.
+// barge-in, a typed answer, "repeat the question", the idle nudge, and the
+// saved transcript and per-turn timings.
 //
 //   1. pnpm agent:dev          (in another terminal; needs .env.local)
 //   2. pnpm voice:smoke [--yes]
@@ -36,6 +37,7 @@ import { listVoiceTurnMetrics } from '@/lib/db/repo/voice';
 import { closeDb } from '@/lib/db/client';
 import { isLocalDatabaseUrl } from '@/lib/db/connection';
 import { IDLE_LINES } from '@/lib/interview/round';
+import { RPC_REPEAT } from '@/lib/voice/room';
 import { percentile } from '@/lib/voice/timing';
 import { createVoiceToken, liveKitConfig } from '@/lib/voice/token';
 import { decodeWav, to16k } from '../bakeoff/lib/wav';
@@ -304,7 +306,27 @@ async function main() {
       typedReply ? `${typedReply - typedAt} ms` : 'none',
     ]);
 
-    // 7. Silence: the engine's 20 s nudge, triggered by VAD silence.
+    // 7. "Repeat the question" (T12): an RPC to the worker, which says the last line again.
+    await ear.quiet(1500).catch(() => 0);
+    const turnsBefore = (await getTranscript(userId, interview.id)).length;
+    const agentIdentity = [...room.remoteParticipants.values()][0]?.identity ?? '';
+    const repeatAt = Date.now();
+    const repeat = await room
+      .localParticipant!.performRpc({
+        destinationIdentity: agentIdentity,
+        method: RPC_REPEAT,
+        payload: '',
+      })
+      .catch((err: Error) => `error: ${err.message}`);
+    const repeated = repeat === 'ok' ? await ear.loudAfter(repeatAt, 10_000) : null;
+    const turnsAfter = (await getTranscript(userId, interview.id)).length;
+    checks.push([
+      'repeat says the last line again, unsaved',
+      repeated !== null && turnsAfter === turnsBefore,
+      `${repeat}${repeated ? `, audio after ${repeated - repeatAt} ms` : ''}, ${turnsAfter - turnsBefore} new turns`,
+    ]);
+
+    // 8. Silence: the engine's 20 s nudge, triggered by VAD silence.
     const quietFrom = await ear.quiet(1500).catch(() => Date.now());
     const nudgeAt = await ear.loudAfter(quietFrom + 1000, 30_000);
     checks.push([
@@ -366,7 +388,8 @@ async function main() {
   await deleteUser(userId);
   fs.rmSync(dir, { recursive: true, force: true });
   await closeDb();
-  process.exitCode = checks.every(([, ok]) => ok) ? 0 : 1;
+  // The LiveKit native client keeps the event loop alive after disconnect.
+  process.exit(checks.every(([, ok]) => ok) ? 0 : 1);
 }
 
 main().catch(async (err) => {

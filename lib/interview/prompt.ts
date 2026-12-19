@@ -99,6 +99,8 @@ export type TurnLike = { speaker: 'ai' | 'user' | 'system'; text: string };
 
 function phaseGuidance(p: PhasePlan, pack: ContextPack): string {
   switch (p.kind) {
+    case 'warm_up':
+      return 'This is an easy warm-up that is not scored, to help them settle in. Ask light, friendly questions: how their day is going, what they enjoy building, or how they are preparing. No technical probing, no corrections, and keep the tone encouraging.';
     case 'intro':
       return 'Get a short picture of their background: what they study or work on and what role they are preparing for.';
     case 'project': {
@@ -122,6 +124,11 @@ function minutes(sec: number): string {
   return `${m} minute${m === 1 ? '' : 's'}`;
 }
 
+/** The phase is the first one after the warm-up. */
+function afterWarmUp(pack: ContextPack, phase: number): boolean {
+  return pack.plan.phases[phase - 1]?.kind === 'warm_up';
+}
+
 /** The directive as instructions for the next turn. */
 export function renderDirective(
   directive: Directive,
@@ -138,9 +145,21 @@ export function renderDirective(
 
   const p = directive.plan;
   const lines: string[] = [];
-  if (isFirstTurn) {
+  const howItGoes =
+    pack.type === 'coding'
+      ? 'a quick intro, the problem, then wrap-up'
+      : 'a quick intro, two of their projects, two CS fundamentals questions, then time for their questions';
+  if (isFirstTurn && p.kind === 'warm_up') {
     lines.push(
-      `This is the start of the interview. Greet the candidate, introduce yourself as ${INTERVIEWER_NAME}, an AI interviewer for practice, and say in one sentence how it will go: ${pack.type === 'coding' ? 'a quick intro, the problem, then wrap-up' : 'a quick intro, two of their projects, two CS fundamentals questions, then time for their questions'}. Then ask them to introduce themselves briefly.`,
+      `This is the start of the session. Greet the candidate, introduce yourself as ${INTERVIEWER_NAME}, an AI interviewer for practice, and say you will start with a short warm-up of a couple of easy questions that does not count. Then ask one easy warm-up question.`,
+    );
+  } else if (isFirstTurn) {
+    lines.push(
+      `This is the start of the interview. Greet the candidate, introduce yourself as ${INTERVIEWER_NAME}, an AI interviewer for practice, and say in one sentence how it will go: ${howItGoes}. Then ask them to introduce themselves briefly.`,
+    );
+  } else if (directive.kind === 'open_phase' && afterWarmUp(pack, directive.phase)) {
+    lines.push(
+      `The warm-up is over. In one short sentence acknowledge their last answer, say the interview proper starts now and in one sentence how it will go: ${howItGoes}. Then ask them to introduce themselves briefly.`,
     );
   } else if (directive.kind === 'open_phase') {
     lines.push(

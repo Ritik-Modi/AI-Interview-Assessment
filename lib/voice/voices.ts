@@ -20,6 +20,15 @@ export const VOICES = [
 ] as const;
 
 export type Voice = (typeof VOICES)[number];
+
+/** Spoken in each voice's preview clip (public/voices/<key>.mp3, pnpm voice:previews). */
+export const PREVIEW_LINE =
+  "Hi, I'm Alex, your AI interviewer. Let's start with a quick intro about you.";
+
+/** URL of a voice's preview clip, served from public/. */
+export function previewUrl(key: VoiceKey): string {
+  return `/voices/${key}.mp3`;
+}
 export type VoiceKey = Voice['key'];
 
 export const DEFAULT_VOICE: VoiceKey = 'payal';

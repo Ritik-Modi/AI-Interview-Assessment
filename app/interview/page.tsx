@@ -36,8 +36,11 @@ import {
 } from '@/app/src/components/ui/dialog';
 import { Skeleton } from '@/app/src/components/ui/skeleton';
 import { cn } from '@/app/src/lib/utils';
+import { Switch } from '@/app/src/components/ui/switch';
+import { DEFAULT_VOICE, voiceFor, type VoiceKey } from '@/lib/voice/voices';
 import { MicCheck, type MicResult } from './_parts/mic-check';
 import { ROLES } from './_parts/roles';
+import { VoicePicker } from './_parts/voice-picker';
 
 type ResumeJson = NonNullable<React.ComponentProps<typeof ResumeUpload>['existingResume']>;
 
@@ -74,6 +77,8 @@ export default function TechnicalScreenPage() {
   const [mic, setMic] = useState<MicResult>('idle');
   const [helpOpen, setHelpOpen] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [voice, setVoice] = useState<VoiceKey>(DEFAULT_VOICE);
+  const [warmUp, setWarmUp] = useState(false);
   // undefined = still loading, null = no resume uploaded yet.
   const [resume, setResume] = useState<ResumeJson | null | undefined>(undefined);
   const role = ROLES.find((r) => r.value === roleValue) ?? ROLES[0];
@@ -101,7 +106,7 @@ export default function TechnicalScreenPage() {
       const res = await fetch('/api/interviews', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'technical_screen', role: role.value }),
+        body: JSON.stringify({ type: 'technical_screen', role: role.value, voice, warmUp }),
       });
       if (!res.ok) throw new Error('Failed to create interview');
       const { interview } = await res.json();
@@ -134,6 +139,8 @@ export default function TechnicalScreenPage() {
       label: mic === 'ok' ? 'Mic works' : mic === 'testing' ? 'Testing mic…' : 'Mic not tested yet',
       done: mic === 'ok',
     },
+    { label: `Interviewer voice: ${voiceFor(voice).name}`, done: true },
+    ...(warmUp ? [{ label: '3-minute warm-up first', done: true }] : []),
   ];
 
   return (
@@ -152,7 +159,7 @@ export default function TechnicalScreenPage() {
             Set up your <span className="hl">mock interview</span>
           </>
         }
-        sub="Three quick steps. Pick a role, check your resume, and make sure we can hear you."
+        sub="Four quick steps. Pick a role, check your resume, make sure we can hear you, and choose your interviewer."
       />
 
       <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -255,6 +262,33 @@ export default function TechnicalScreenPage() {
               >
                 <MicrophoneSlash className="size-3.5" /> Mic blocked? How to allow it
               </button>
+            </StepCard>
+          </StaggerItem>
+
+          {/* 4. Interviewer */}
+          <StaggerItem>
+            <StepCard
+              n={4}
+              title="Your interviewer"
+              sub="Pick the voice you'd like to hear. Press play for a short sample."
+              done
+            >
+              <VoicePicker value={voice} onChange={setVoice} />
+              <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-2xl border bg-secondary/60 p-4">
+                <Switch
+                  checked={warmUp}
+                  onCheckedChange={setWarmUp}
+                  aria-label="Start with a 3-minute warm-up"
+                  className="mt-0.5"
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold">Start with a 3-minute warm-up</span>
+                  <span className="block text-xs text-ink-2">
+                    A couple of easy questions to settle in. They don&apos;t count toward your
+                    score.
+                  </span>
+                </span>
+              </label>
             </StepCard>
           </StaggerItem>
         </Stagger>

@@ -8,7 +8,9 @@
 // state, so the same inputs always give the same result.
 //
 // Technical screen (plan §5, M1): intro → project deep-dive ×2 →
-// CS fundamentals ×2 → wrap-up, 20 minutes, hard cap 25.
+// CS fundamentals ×2 → wrap-up, 20 minutes, hard cap 25. A candidate can
+// ask for a 3-minute warm-up first (plan §15, T12): easy questions, not
+// scored (see scoredFromTurn).
 //
 // Idle rules (plan §10.2), counted from the end of the interviewer's last
 // turn while waiting for the candidate: 20 s → gentle nudge, 60 s →
@@ -17,7 +19,7 @@
 
 import type { InterviewType } from '@/lib/db/schema';
 
-export type PhaseKind = 'intro' | 'project' | 'fundamentals' | 'problem' | 'wrap_up';
+export type PhaseKind = 'warm_up' | 'intro' | 'project' | 'fundamentals' | 'problem' | 'wrap_up';
 
 export type PhasePlan = {
   kind: PhaseKind;
@@ -86,6 +88,15 @@ export type IdleAction = 'none' | 'nudge' | 'check_in' | 'end';
 
 // ─── plans ──────────────────────────────────────────────────────────────
 
+/** The optional warm-up: a couple of easy questions before the real round, not scored. */
+export const WARM_UP_PHASE: PhasePlan = {
+  kind: 'warm_up',
+  label: 'Warm-up (not scored)',
+  topic: null,
+  budgetSec: 3 * 60,
+  maxQuestions: 3,
+};
+
 const DEFAULT_PROJECTS = ['a project you are proud of', 'another project or internship'];
 
 /** Fundamentals areas, in the order they are picked when no weak skill matches. */
@@ -114,7 +125,8 @@ export function pickFundamentals(weakSkills: string[], count = 2): string[] {
   return [...weak, ...rest].slice(0, count);
 }
 
-function withTotals(type: InterviewType, phases: PhasePlan[]): RoundPlan {
+function withTotals(type: InterviewType, phases: PhasePlan[], warmUp = false): RoundPlan {
+  if (warmUp) phases = [WARM_UP_PHASE, ...phases];
   const totalBudgetSec = phases.reduce((s, p) => s + p.budgetSec, 0);
   return { type, phases, totalBudgetSec, hardCapSec: totalBudgetSec + HARD_CAP_GRACE_SEC };
 }
@@ -123,10 +135,12 @@ function withTotals(type: InterviewType, phases: PhasePlan[]): RoundPlan {
  * The round plan for an interview. Technical screen: intro, two project
  * deep-dives (the first two project names, else generic), two fundamentals
  * areas, wrap-up. Coding (until T14 adds its phases): intro, problem, wrap-up.
+ * `warmUp` puts the 3-minute warm-up phase first (its time counts toward the
+ * planned length and the hard cap).
  */
 export function buildRoundPlan(
   type: InterviewType,
-  opts: { projectNames?: string[]; weakSkills?: string[] } = {},
+  opts: { projectNames?: string[]; weakSkills?: string[]; warmUp?: boolean } = {},
 ): RoundPlan {
   const intro: PhasePlan = {
     kind: 'intro',
@@ -144,43 +158,62 @@ export function buildRoundPlan(
   });
 
   if (type === 'coding') {
-    return withTotals(type, [
-      { ...intro, maxQuestions: 1 },
-      {
-        kind: 'problem',
-        label: 'Problem solving',
-        topic: null,
-        budgetSec: 38 * 60,
-        maxQuestions: 12,
-      },
-      wrapUp(5 * 60),
-    ]);
+    return withTotals(
+      type,
+      [
+        { ...intro, maxQuestions: 1 },
+        {
+          kind: 'problem',
+          label: 'Problem solving',
+          topic: null,
+          budgetSec: 38 * 60,
+          maxQuestions: 12,
+        },
+        wrapUp(5 * 60),
+      ],
+      opts.warmUp,
+    );
   }
 
   const names = (opts.projectNames ?? []).map((n) => n.trim()).filter(Boolean);
   const projects = [names[0] ?? DEFAULT_PROJECTS[0], names[1] ?? DEFAULT_PROJECTS[1]];
-  return withTotals(type, [
-    intro,
-    ...projects.map(
-      (topic): PhasePlan => ({
-        kind: 'project',
-        label: `Project deep-dive: ${topic}`,
-        topic,
-        budgetSec: 5 * 60,
-        maxQuestions: 4,
-      }),
-    ),
-    ...pickFundamentals(opts.weakSkills ?? []).map(
-      (topic): PhasePlan => ({
-        kind: 'fundamentals',
-        label: `CS fundamentals: ${topic}`,
-        topic,
-        budgetSec: 3 * 60,
-        maxQuestions: 3,
-      }),
-    ),
-    wrapUp(120),
-  ]);
+  return withTotals(
+    type,
+    [
+      intro,
+      ...projects.map(
+        (topic): PhasePlan => ({
+          kind: 'project',
+          label: `Project deep-dive: ${topic}`,
+          topic,
+          budgetSec: 5 * 60,
+          maxQuestions: 4,
+        }),
+      ),
+      ...pickFundamentals(opts.weakSkills ?? []).map(
+        (topic): PhasePlan => ({
+          kind: 'fundamentals',
+          label: `CS fundamentals: ${topic}`,
+          topic,
+          budgetSec: 3 * 60,
+          maxQuestions: 3,
+        }),
+      ),
+      wrapUp(120),
+    ],
+    opts.warmUp,
+  );
+}
+
+/**
+ * The first transcript turn index that counts for the report: the
+ * interviewer turn that ended the warm-up. 0 when there was no warm-up;
+ * null when the interview ended during the warm-up (nothing to grade).
+ */
+export function scoredFromTurn(plan: RoundPlan, state: RoundState | null): number | null {
+  if (plan.phases[0]?.kind !== 'warm_up') return 0;
+  const first = state?.questions.find((q) => plan.phases[q.phase]?.kind !== 'warm_up');
+  return first ? first.turn : null;
 }
 
 // ─── transitions ────────────────────────────────────────────────────────

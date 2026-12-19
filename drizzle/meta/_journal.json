@@ -57,6 +57,13 @@
       "when": 1797671813617,
       "tag": "0007_voice_turn_metrics",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797679784628,
+      "tag": "0008_voice_session_v2",
+      "breakpoints": true
     }
   ]
 }

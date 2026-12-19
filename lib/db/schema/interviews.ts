@@ -48,6 +48,9 @@ export const interviews = pgTable(
     // Interviewer voice key (lib/voice/voices.ts), picked before a voice
     // interview starts and kept for reconnects. Null = the default voice.
     voice: text('voice'),
+    // The candidate asked for the 3-minute warm-up (T12). Read once, when the
+    // context pack (and its round plan) is built.
+    warm_up: boolean('warm_up').notNull().default(false),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

@@ -5,6 +5,7 @@ import { getProblem } from '@/lib/db/repo/problems';
 import { getResume } from '@/lib/db/repo/resumes';
 import { ensureContextPack } from '@/lib/interview/session';
 import type { InterviewType } from '@/lib/db/schema';
+import { isVoiceKey } from '@/lib/voice/voices';
 
 export const runtime = 'nodejs';
 
@@ -41,12 +42,20 @@ export async function POST(req: Request): Promise<Response> {
     // Problems from external banks have non-UUID ids and no row to link to.
     const problem = typeof body.problemId === 'string' ? await getProblem(body.problemId) : null;
 
+    // Voice interviews (T12): the interviewer voice and the optional warm-up
+    // are picked on the setup page, before the round starts.
+    if (body.voice !== undefined && !isVoiceKey(body.voice)) {
+      return Response.json({ error: 'Unknown voice' }, { status: 400 });
+    }
+
     const interview = await createInterview({
       user_id: userId,
       type,
       role,
       problem_id: problem?.id ?? null,
       resume_id: resumeId,
+      voice: body.voice ?? null,
+      warm_up: body.warmUp === true,
     });
 
     // Pre-session context pack for the round engine. If it fails here, the

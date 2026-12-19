@@ -12,6 +12,8 @@
 //               and the first-audio timestamp for voice_turn_metrics
 //   idle        VAD silence decides when to ask the engine; the engine's
 //               own clock decides nudge, check-in or end
+//   repeatLast  "Repeat the question" (RPC from the session page): says
+//               the last interviewer line again, not saved
 //
 // After every reply: if the candidate barged in, the saved interviewer turn
 // is cut to what was heard; the turn's timings are written.
@@ -29,6 +31,7 @@ import {
   runTurn,
   type TurnResult,
 } from '@/lib/interview/session';
+import type { RepeatResult } from '@/lib/voice/room';
 import { EMPTY_MARKS, idleCheckDelayMs, turnTimings, type TurnMarks } from '@/lib/voice/timing';
 import { clipFrames, type FillerRotation } from './filler-audio';
 import { filterSpeechEvent } from './speech-filter';
@@ -44,6 +47,8 @@ export type InterviewerDeps = {
   interviewId: string;
   fillers: FillerRotation;
   fillerAfterMs: number;
+  /** The candidate is in this worker's room. */
+  candidatePresent(): boolean;
   /** The interview ended: say goodbye (already queued as `handle`), then leave. */
   onEnded(reason: EndReason, handle: voice.SpeechHandle | null): void;
   /** The round moved to a phase (sent to the client as a participant attribute). */
@@ -88,6 +93,8 @@ export class InterviewerAgent extends voice.Agent {
   private turnReply: Reply | null = null;
   /** The newest reply speech created by the session (SpeechCreated, generate_reply). */
   private replyHandle: voice.SpeechHandle | null = null;
+  /** The last full interviewer line (reply, replay or idle prompt), for repeatLast. */
+  private lastLine: string | null = null;
 
   // Timing marks collected from session events between turns.
   private lastVadEndAt: number | null = null;
@@ -138,6 +145,20 @@ export class InterviewerAgent extends voice.Agent {
     this.clearIdle();
   }
 
+  /**
+   * Says the last interviewer line again, in full even if it was cut off.
+   * Busy while a reply is being made or spoken, so it never talks over one.
+   */
+  repeatLast(): RepeatResult {
+    if (this.ended) return 'ended';
+    if (this.session.agentState === 'thinking' || this.session.agentState === 'speaking') {
+      return 'busy';
+    }
+    if (!this.lastLine) return 'nothing';
+    this.session.say(this.lastLine, { addToChatCtx: false });
+    return 'ok';
+  }
+
   // ─── greeting ─────────────────────────────────────────────────────────
 
   async onEnter(): Promise<void> {
@@ -147,7 +168,7 @@ export class InterviewerAgent extends voice.Agent {
       // Reconnect: repeat the last interviewer line so the candidate can carry on.
       this.serverIdleDueAt =
         result.nextIdleInSec === null ? null : Date.now() + result.nextIdleInSec * 1000;
-      if (result.text) this.session.say(result.text);
+      if (result.text) this.say(result.text);
       else this.scheduleIdle();
       return;
     }
@@ -209,6 +230,7 @@ export class InterviewerAgent extends voice.Agent {
     }
     if (result.kind === 'fixed') {
       this.turnReply = null;
+      if (result.text) this.lastLine = result.text;
       return result.text ? textStream([result.text]) : null;
     }
 
@@ -313,12 +335,15 @@ export class InterviewerAgent extends voice.Agent {
     };
 
     const saved = (async () => {
+      let full = '';
       try {
         for await (const chunk of chunks) {
           reply.marks.llmFirstTokenAt ??= Date.now();
+          full += chunk;
           queue.push(chunk);
           notify();
         }
+        if (full.trim()) this.lastLine = full.trim();
         this.serverIdleDueAt = Date.now() + IDLE_RULES.nudgeSec * 1000;
         onSaved?.();
       } catch (err) {
@@ -394,6 +419,12 @@ export class InterviewerAgent extends voice.Agent {
     );
   }
 
+  /** A fixed line (replay or idle prompt), remembered for repeatLast. */
+  private say(text: string): voice.SpeechHandle {
+    this.lastLine = text;
+    return this.session.say(text);
+  }
+
   private end(reason: EndReason, handle: voice.SpeechHandle | null): void {
     this.ended = true;
     this.clearIdle();
@@ -424,13 +455,17 @@ export class InterviewerAgent extends voice.Agent {
       this.session.agentState === 'speaking' ||
       this.session.agentState === 'thinking';
     if (this.ended || busy) return;
+    if (!this.deps.candidatePresent()) {
+      this.idleTimer = setTimeout(() => void this.checkIdle(), 5000);
+      return;
+    }
     try {
       const result = await this.engine({ action: 'idle' });
       if (!result || result.kind !== 'fixed') return;
       this.serverIdleDueAt =
         result.nextIdleInSec === null ? null : Date.now() + result.nextIdleInSec * 1000;
       if (!result.text) return this.scheduleIdle();
-      const handle = this.session.say(result.text);
+      const handle = this.say(result.text);
       if (result.ended) this.end(result.ended, handle);
     } catch (err) {
       this.deps.log('idle check failed', { error: (err as Error).message });

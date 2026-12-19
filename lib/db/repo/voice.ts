@@ -5,6 +5,7 @@ import { and, asc, eq, getTableColumns } from 'drizzle-orm';
 import { getDb } from '../client';
 import {
   interviews,
+  voiceHeardGaps,
   voiceTurnMetrics,
   type NewVoiceTurnMetric,
   type VoiceTurnMetric,
@@ -46,4 +47,14 @@ export async function listVoiceTurnMetrics(
     .innerJoin(interviews, eq(interviews.id, voiceTurnMetrics.interview_id))
     .where(and(eq(voiceTurnMetrics.interview_id, interviewId), eq(interviews.user_id, userId)))
     .orderBy(asc(voiceTurnMetrics.user_turn_index));
+}
+
+/** Records one heard voice-to-voice gap. Returns false if the interview isn't the user's. */
+export async function insertVoiceHeardGap(
+  userId: string,
+  input: { interview_id: string; heard_ms: number; connection_quality: string | null },
+): Promise<boolean> {
+  if (!(await getInterview(userId, input.interview_id))) return false;
+  await getDb().insert(voiceHeardGaps).values(input);
+  return true;
 }

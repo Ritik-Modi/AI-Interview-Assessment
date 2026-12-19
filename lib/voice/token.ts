@@ -3,6 +3,7 @@
 // into it. Without LiveKit keys voice is off and the route answers 503.
 
 import 'server-only';
+import { randomBytes } from 'node:crypto';
 import { AccessToken, RoomAgentDispatch, RoomConfiguration } from 'livekit-server-sdk';
 import { AGENT_NAME, roomNameFor, type DispatchMetadata } from './room';
 
@@ -26,7 +27,7 @@ export async function createVoiceToken(opts: {
   userId: string;
   interviewId: string;
 }): Promise<{ serverUrl: string; roomName: string; token: string }> {
-  const roomName = roomNameFor(opts.interviewId);
+  const roomName = roomNameFor(opts.interviewId, randomBytes(4).toString('hex'));
   const token = new AccessToken(opts.config.apiKey, opts.config.apiSecret, {
     identity: opts.userId,
     ttl: TOKEN_TTL_SEC,

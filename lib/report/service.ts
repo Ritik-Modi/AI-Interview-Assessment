@@ -12,6 +12,7 @@ import {
   type Report,
 } from '@/lib/db/repo/reports';
 import type { Feedback, Interview, RubricRow } from '@/lib/db/schema';
+import { scoredFromTurn } from '@/lib/interview/round';
 import { buildEvidence, type Evidence, type SubmissionInput } from './evidence';
 import { generateReport } from './generate';
 import { rubricFor } from './rubrics';
@@ -48,12 +49,17 @@ export async function createReport(
 ): Promise<Report | null> {
   const rubric = rubricFor(interview.type);
   const session = await loadSession(userId, interview.id);
+  // Warm-up answers are not graded (T12); an interview that ended during the
+  // warm-up has nothing to grade.
+  const plan = interview.context_pack?.plan;
+  const from = plan ? scoredFromTurn(plan, interview.round_state) : 0;
+  const turns = from === null ? [] : session.turns.filter((t) => t.turn_index >= from);
   const { report, model } = await generateReport(
     {
       rubric,
       interviewType: interview.type,
       role: interview.role,
-      turns: session.turns,
+      turns,
       submissions: session.submissions,
       problems: session.problems,
     },

@@ -162,3 +162,47 @@ describe('buildTurnMessages', () => {
     expect(neutralizeTags('< /Controller >')).toBe('‹ /Controller ›');
   });
 });
+
+describe('warm-up prompts', () => {
+  const warmPack = buildContextPack({
+    type: 'technical_screen',
+    role: 'swe',
+    resume: null,
+    projects: [],
+    weakSkills: [],
+    warmUp: true,
+  });
+
+  it('opens with the warm-up and says it does not count', () => {
+    const { state, directive } = nextInterviewerTurn(warmPack.plan, startRound(T0), T0);
+    const msgs = buildTurnMessages({
+      transcript: [{ speaker: 'user', text: GREETING_USER_MESSAGE }],
+      pack: warmPack,
+      state,
+      summary: EMPTY_SUMMARY,
+      directive,
+      now: T0,
+    });
+    expect(text(msgs[0])).toMatch(/short warm-up[^\n]*does not count/);
+    expect(text(msgs[0])).toContain('not scored');
+  });
+
+  it('starts the interview proper after the warm-up', () => {
+    let s = nextInterviewerTurn(warmPack.plan, startRound(T0), T0).state;
+    s = candidateSpoke(interviewerTurnDone(s, { index: 1, text: 'How is your day?' }, T0));
+    const r = nextInterviewerTurn(warmPack.plan, s, T0 + 200_000);
+    const msgs = buildTurnMessages({
+      transcript: [
+        { speaker: 'user', text: GREETING_USER_MESSAGE },
+        { speaker: 'ai', text: 'How is your day?' },
+        { speaker: 'user', text: 'Good.' },
+      ],
+      pack: warmPack,
+      state: r.state,
+      summary: EMPTY_SUMMARY,
+      directive: r.directive,
+      now: T0 + 200_000,
+    });
+    expect(text(msgs.at(-1)!)).toContain('The warm-up is over');
+  });
+});

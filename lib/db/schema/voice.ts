@@ -5,7 +5,16 @@
 // stage costs are differences between neighbouring columns. Owned through
 // interview_id like the other child tables.
 
-import { boolean, integer, pgTable, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { interviews } from './interviews';
 
 export const voiceTurnMetrics = pgTable(
@@ -41,3 +50,24 @@ export const voiceTurnMetrics = pgTable(
 
 export type VoiceTurnMetric = typeof voiceTurnMetrics.$inferSelect;
 export type NewVoiceTurnMetric = typeof voiceTurnMetrics.$inferInsert;
+
+// Voice-to-voice latency as heard in the candidate's browser (T12, M1 exit
+// check): end of their speech → first interviewer audio, from level meters
+// on the mic and the interviewer's track (lib/voice/heard-gap.ts). One row
+// per reply; not tied to a turn index, because the browser doesn't know it.
+export const voiceHeardGaps = pgTable(
+  'voice_heard_gaps',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    interview_id: uuid('interview_id')
+      .notNull()
+      .references(() => interviews.id, { onDelete: 'cascade' }),
+    heard_ms: integer('heard_ms').notNull(),
+    /** LiveKit's connection quality for the candidate at the time: excellent | good | poor | lost. */
+    connection_quality: text('connection_quality'),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_voice_heard_gaps_interview').on(t.interview_id)],
+);
+
+export type VoiceHeardGap = typeof voiceHeardGaps.$inferSelect;

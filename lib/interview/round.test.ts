@@ -9,6 +9,7 @@ import {
   nextInterviewerTurn,
   pickFundamentals,
   questionGist,
+  scoredFromTurn,
   startRound,
   type RoundPlan,
   type RoundState,
@@ -226,5 +227,36 @@ describe('state bookkeeping', () => {
     );
     expect(questionGist('Thanks for your time.')).toBe('Thanks for your time.');
     expect(questionGist(`${'x'.repeat(300)}?`)).toHaveLength(200);
+  });
+});
+
+describe('warm-up', () => {
+  const warm = buildRoundPlan('technical_screen', { warmUp: true });
+
+  it('puts a 3-minute warm-up first and adds it to the length and the hard cap', () => {
+    expect(warm.phases[0]).toMatchObject({ kind: 'warm_up', budgetSec: 180 });
+    expect(warm.phases[1].kind).toBe('intro');
+    expect(warm.totalBudgetSec).toBe(23 * 60);
+    expect(warm.hardCapSec).toBe(28 * 60);
+    expect(buildRoundPlan('coding', { warmUp: true }).phases[0].kind).toBe('warm_up');
+  });
+
+  it('moves on to the intro after the warm-up questions', () => {
+    let s = startRound(T0);
+    for (let i = 0; i < 3; i++) s = exchange(warm, s, sec(i * 30)).state;
+    const r = nextInterviewerTurn(warm, s, sec(100));
+    expect(r.directive).toMatchObject({ kind: 'open_phase', phase: 1 });
+  });
+
+  it('grades from the interviewer turn that ended the warm-up', () => {
+    let s = startRound(T0);
+    expect(scoredFromTurn(warm, s)).toBeNull();
+    s = interviewerTurnDone(nextInterviewerTurn(warm, s, T0).state, { index: 1, text: 'Hi?' }, T0);
+    s = candidateSpoke(s);
+    expect(scoredFromTurn(warm, s)).toBeNull();
+    const intro = nextInterviewerTurn(warm, s, sec(200)).state; // warm-up time is up
+    s = interviewerTurnDone(intro, { index: 3, text: 'Tell me about you?' }, sec(200));
+    expect(scoredFromTurn(warm, s)).toBe(3);
+    expect(scoredFromTurn(plan, null)).toBe(0);
   });
 });

@@ -91,6 +91,8 @@ export function buildContextPack(input: {
   resume: { summary: string | null; skills: string[] | null } | null;
   projects: unknown;
   weakSkills: string[];
+  /** Start with the 3-minute warm-up (round.ts WARM_UP_PHASE). */
+  warmUp?: boolean;
 }): ContextPack {
   const projects = normalizeProjectCards(input.projects);
   const weakSkills = [...new Set(input.weakSkills.map((s) => s.trim()).filter(Boolean))].slice(
@@ -104,6 +106,10 @@ export function buildContextPack(input: {
     resumeDigest: input.resume ? resumeDigest(input.resume.summary, input.resume.skills) : null,
     projects,
     weakSkills,
-    plan: buildRoundPlan(input.type, { projectNames: projects.map((p) => p.name), weakSkills }),
+    plan: buildRoundPlan(input.type, {
+      projectNames: projects.map((p) => p.name),
+      weakSkills,
+      warmUp: input.warmUp,
+    }),
   };
 }

@@ -22,7 +22,7 @@ describe('createVoiceToken', () => {
   it('lets one user into their interview room and dispatches the interviewer', async () => {
     const out = await createVoiceToken({ config, userId: 'user_a', interviewId });
     expect(out.serverUrl).toBe(config.url);
-    expect(out.roomName).toBe(`interview-${interviewId}`);
+    expect(out.roomName).toMatch(new RegExp(`^interview-${interviewId}\\.[0-9a-f]{8}$`));
 
     // Verifies the signature with our secret, like LiveKit does.
     const claims = await new TokenVerifier(config.apiKey, config.apiSecret).verify(out.token);

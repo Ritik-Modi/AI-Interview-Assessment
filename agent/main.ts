@@ -29,7 +29,14 @@ import * as elevenlabs from '@livekit/agents-plugin-elevenlabs';
 import * as livekit from '@livekit/agents-plugin-livekit';
 import * as silero from '@livekit/agents-plugin-silero';
 import { getInterview } from '@/lib/db/repo/interviews';
-import { AGENT_NAME, parseDispatchMetadata, roomNameFor } from '@/lib/voice/room';
+import {
+  AGENT_NAME,
+  ATTR_ENDED,
+  ATTR_PHASE,
+  parseDispatchMetadata,
+  interviewIdFromRoom,
+  RPC_REPEAT,
+} from '@/lib/voice/room';
 import { VOICES, voiceFor, type VoiceKey } from '@/lib/voice/voices';
 import { loadConfig, type AgentConfig } from './config';
 import { claimWarmUp, FillerRotation, loadFillerClips, type FillerClip } from './filler-audio';
@@ -41,10 +48,6 @@ type ProcData = {
   tts: Map<VoiceKey, elevenlabs.TTS>;
   fillers: Map<VoiceKey, Promise<FillerClip[]>>;
 };
-
-/** Attributes on the agent participant that the client (T12) reads. */
-const ATTR_PHASE = 'interview.phase';
-const ATTR_ENDED = 'interview.ended';
 
 function makeTts(cfg: AgentConfig, voiceId: string): elevenlabs.TTS {
   return new elevenlabs.TTS({
@@ -116,7 +119,7 @@ export default defineAgent({
       return ctx.shutdown('bad dispatch metadata');
     }
     await ctx.connect(undefined, AutoSubscribe.AUDIO_ONLY);
-    if (ctx.room.name !== roomNameFor(meta.interviewId)) {
+    if (interviewIdFromRoom(ctx.room.name ?? '') !== meta.interviewId) {
       log('job_rejected', {
         reason: 'room does not match interview',
         interviewId: meta.interviewId,
@@ -186,6 +189,12 @@ export default defineAgent({
       interviewId: interview.id,
       fillers,
       fillerAfterMs: cfg.fillerAfterMs,
+      // After a network drop the candidate may already be talking to a new
+      // worker in a new room; this one must not send idle prompts meanwhile.
+      candidatePresent: () =>
+        [...ctx.room.remoteParticipants.values()].some(
+          (p) => p.identity === userId && p.trackPublications.size > 0,
+        ),
       log: (msg, extra) => log('agent', { msg, interviewId: interview.id, ...extra }),
       onPhase: (kind) => {
         void ctx.room.localParticipant?.setAttributes({ [ATTR_PHASE]: kind }).catch(() => {});
@@ -216,6 +225,11 @@ export default defineAgent({
     );
     session.on(voice.AgentSessionEventTypes.Error, (ev) =>
       log('session_error', { interviewId: interview.id, error: errorText(ev.error) }),
+    );
+
+    // "Repeat the question" on the session page. Only the candidate may call it.
+    ctx.room.localParticipant?.registerRpcMethod(RPC_REPEAT, async (data) =>
+      data.callerIdentity === userId ? agent.repeatLast() : 'nothing',
     );
 
     ctx.addShutdownCallback(async () => {
