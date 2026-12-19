@@ -225,10 +225,17 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
   - "Ask the interviewer about this report" chat, grounded in the transcript and the report.
   - Tests: quote verification, total calculation, and prompt-injection fixtures from §10.5 (with a mock model).
 
-- [ ] **T9 Evaluation harness (golden set)**
+- [x] **T9 Evaluation harness (golden set)**
   - `evals/`: a runner that grades a set of transcripts N times, reports per-item agreement with hand grades, score spread, and quote-validity rate. Results go to `docs/NOTES.md`.
   - Seed with 10 synthetic transcripts covering strong, weak, empty, Hinglish and injection cases. Ritik hand-grades them later, aiming for 30.
   - `pnpm eval:reports` script. It is not part of CI because it needs live keys.
+  - **Handoff (T9, branch `feat/t9-evals` stacked on the unmerged `feat/t8-reports`; worktree `~/code/ai-interview-t9`)**
+    - **Built:** `evals/golden/reports/*.json`: 10 synthetic cases (strong, average, weak, empty, off-topic, a Hinglish twin of the strong screen, grader/resume/code-comment injection, a strong coding round) with **draft** hand grades. `evals/lib/golden.ts` (Zod schema, loader, `toReportInput`, hand totals with `computeTotal` and the judge score), `evals/lib/metrics.ts` (agreement, spread, stability, quote validity, flags, twin gap), `evals/lib/markdown.ts`, `evals/run-reports.ts`. Format and grading steps in `evals/README.md`.
+    - **Run:** `pnpm eval:reports [--runs 3] [--only a,b] [--model provider:model] [--notes]`. Runs under `tsx --conditions=react-server` so the `server-only` report modules load. One call at a time, with a wait-and-retry on rate limits (Groq's tokens-per-minute cap failed 9 of 30 runs before that). Raw reports plus every dropped claim and its reason go to `evals/results/` (gitignored).
+    - **Tests:** `evals/golden.test.ts` validates the set and checks that the hand flags (injection, insufficient evidence) match what the report code decides offline; `evals/lib/metrics.test.ts` covers the metrics and Markdown.
+    - **First result** (in `docs/NOTES.md`, `groq:openai/gpt-oss-120b`, 3 runs): 66% exact / 88% within-one item agreement with the drafts, 83% quote validity, flags 97–100%. **Bug for T8:** the model shortens quotes with "..." or translates Hinglish, the quote check drops every claim, and a strong interview scored 0 in 1 of 3 runs. The fix is described in `docs/NOTES.md`.
+    - **Not run:** `pnpm build` and the integration tests (Turbopack does not build in a worktree, and the shared `interview_test` DB has main's migration 0005, which clashes with T8's). Neither covers `evals/`.
+    - **Left for Ritik:** hand-grade the 10 cases (replace `"grader": "draft"`), add cases toward 30, then rerun `pnpm eval:reports --notes`. Merge T8 (renumbered to 0006) before this branch.
 
 - [ ] **T10 👤 STT/TTS bake-off kit**
   - `tools/bakeoff/`: a recording page that captures 20 prompts per speaker (laptop and phone mic), and scripts that send each recording to Sarvam Saaras v4, Deepgram Nova-3 and ElevenLabs Scribe.
