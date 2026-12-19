@@ -1,0 +1,326 @@
+# Tech terms for STT tests (BUILD-PLAN-v2 §10.4).
+#
+# One term per line. Alternative spellings go on the same line, separated by " | ".
+# A term counts as recognised when any spelling appears in the transcript. Case,
+# spaces, dots and hyphens are ignored, "+" reads as "plus" and "#" as "sharp",
+# so "useEffect" matches "use effect" and "B+ tree" matches "B plus tree".
+# "## <topic>" lines group terms. The bake-off sends each prompt's topic list as
+# keyterms (at most 50, Sarvam's limit) in the "+kt" runs.
+
+## dsa
+array
+linked list
+doubly linked list
+stack
+queue
+deque
+priority queue
+heap
+min heap
+max heap
+HashMap | hash map
+HashSet | hash set
+hash table
+hashing
+binary tree
+binary search tree | BST
+AVL tree
+red-black tree
+B+ tree | B plus tree
+B-tree
+trie
+segment tree
+Fenwick tree
+graph
+adjacency list
+adjacency matrix
+BFS | breadth first search
+DFS | depth first search
+Dijkstra | Dijkstra's | Dijkstra's algorithm
+Bellman-Ford
+Floyd-Warshall
+Kruskal | Kruskal's
+Prim's | Prim's algorithm
+topological sort
+union find | disjoint set
+binary search
+two pointers | two pointer
+sliding window
+prefix sum
+Kadane | Kadane's | Kadane's algorithm
+dynamic programming | DP
+memoisation | memoization
+tabulation
+recursion
+backtracking
+greedy
+brute force
+divide and conquer
+merge sort
+quick sort | quicksort
+heap sort
+insertion sort
+bubble sort
+counting sort
+radix sort
+pivot
+subarray
+subsequence
+palindrome
+anagram
+knapsack
+LRU cache
+monotonic stack
+inorder
+preorder
+postorder
+level order traversal
+cycle detection
+bipartite
+spanning tree
+amortised | amortized
+time complexity
+space complexity
+Big O
+worst case
+edge case
+in-place
+stable sort
+collision
+load factor
+bitmask
+XOR
+modulo
+
+## frontend
+React
+useEffect
+useState
+useMemo
+useCallback
+useRef
+useContext
+custom hook
+props
+state
+JSX
+virtual DOM
+DOM
+reconciliation
+Redux
+Redux Toolkit
+Zustand
+Context API
+Next.js | NextJS
+server components
+server-side rendering | SSR
+static site generation | SSG
+hydration
+TypeScript
+JavaScript
+ECMAScript
+closure
+hoisting
+event loop
+promise
+async await | async/await
+callback
+event bubbling
+event delegation
+debounce
+throttle
+CSS
+Flexbox
+CSS Grid
+Tailwind
+media query
+responsive
+localStorage | local storage
+sessionStorage | session storage
+cookie
+CORS
+webpack
+Vite
+lazy loading
+code splitting
+memo
+Angular
+Vue
+
+## backend
+Node.js | NodeJS
+Express
+Express.js
+middleware
+REST API | REST
+GraphQL
+gRPC
+WebSocket
+HTTP
+HTTPS
+status code
+JWT
+OAuth
+session
+authentication
+authorisation | authorization
+bcrypt
+hashing
+salt
+rate limiting
+API gateway
+Spring Boot
+Django
+Flask
+FastAPI
+microservices
+monolith
+Docker
+Kubernetes
+container
+CI/CD
+Nginx
+load balancer
+reverse proxy
+cache
+Redis
+Kafka
+RabbitMQ
+message queue
+cron job
+webhook
+idempotent
+MongoDB
+Mongoose
+PostgreSQL | Postgres
+MySQL
+SQL
+NoSQL
+ORM
+Prisma
+Drizzle
+AWS
+EC2
+S3
+Lambda
+serverless
+Vercel
+environment variable
+logging
+
+## cs-core
+operating system
+process
+thread
+multithreading
+mutex
+semaphore
+deadlock
+race condition
+context switch
+scheduling
+round robin
+paging
+virtual memory
+page fault
+thrashing
+kernel
+system call
+TCP
+UDP
+TCP handshake | three-way handshake
+IP address
+DNS
+OSI model
+subnet
+router
+latency
+bandwidth
+packet
+SSL
+TLS
+DBMS
+normalisation | normalization
+1NF | first normal form
+2NF | second normal form
+3NF | third normal form
+BCNF
+primary key
+foreign key
+index
+indexing
+join
+inner join
+left join
+transaction
+ACID
+isolation level
+commit
+rollback
+stored procedure
+query optimisation | query optimization
+OOP | object-oriented programming
+encapsulation
+inheritance
+polymorphism
+abstraction
+interface
+abstract class
+constructor
+overloading
+overriding
+SOLID
+design pattern
+singleton
+factory pattern
+observer pattern
+dependency injection
+garbage collection
+pointer
+reference
+stack overflow
+heap memory
+compiler
+interpreter
+Java
+Python
+C++ | CPP
+C#
+Golang | Go
+Git
+GitHub
+merge conflict
+pull request
+rebase
+
+## system-design
+scalability
+horizontal scaling
+vertical scaling
+sharding
+partitioning
+replication
+consistent hashing
+CAP theorem
+eventual consistency
+strong consistency
+CDN
+availability
+fault tolerance
+throughput
+read replica
+write-ahead log
+leader election
+consensus
+Raft
+Paxos
+bloom filter
+rate limiter
+URL shortener
+pub/sub | pub sub
+event-driven
+backpressure
+circuit breaker
+heartbeat
+p99 | p ninety nine
+SLA

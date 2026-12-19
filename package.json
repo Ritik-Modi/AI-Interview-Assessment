@@ -22,7 +22,12 @@
     "webhook:smoke": "tsx scripts/clerk-webhook-smoke.ts",
     "executor:dev": "tsx executor/main.ts",
     "executor:build": "node scripts/executor-build.mjs",
-    "executor:security": "tsx scripts/executor-security.ts"
+    "executor:security": "tsx scripts/executor-security.ts",
+    "bakeoff:record": "tsx tools/bakeoff/server.ts",
+    "bakeoff:stt": "tsx tools/bakeoff/run-stt.ts",
+    "bakeoff:latency": "tsx tools/bakeoff/run-latency.ts",
+    "bakeoff:tts": "tsx tools/bakeoff/run-tts.ts",
+    "bakeoff:report": "tsx tools/bakeoff/report.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.118",

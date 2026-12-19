@@ -60,3 +60,6 @@ _temp_*
 /test-results/
 /playwright-report/
 /playwright/.cache/
+
+# STT/TTS bake-off recordings, transcripts and keys (personal data)
+/tools/bakeoff/data/

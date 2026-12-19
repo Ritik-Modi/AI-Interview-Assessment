@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Which voice sounds better?</title>
+<style>
+  :root { --line: #d9dde3; --accent: #2b59c3; }
+  body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #15171a; background: #f6f7f9; }
+  main { max-width: 640px; margin: 0 auto; padding: 20px 16px 48px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin: 12px 0; }
+  .line { font-size: 18px; margin: 8px 0 14px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .pair > div { border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+  audio { width: 100%; }
+  .choices { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  button { font: inherit; padding: 12px 16px; border-radius: 10px; border: 1px solid var(--line); background: #fff; cursor: pointer; flex: 1; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  input[type=text] { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; box-sizing: border-box; }
+  .muted { color: #5d6470; font-size: 14px; }
+  .hidden { display: none; }
+  @media (max-width: 420px) { .pair { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Which voice sounds better?</h1>
+  <section class="card" id="intro">
+    <p>You will hear 10 sentences an AI interviewer might say, each in two voices. Play both, then pick the one you would rather talk to for 20 minutes.
+      Wear earphones if you can.</p>
+    <label for="listener">Your initials or a nickname (letters and numbers only)</label>
+    <input type="text" id="listener" maxlength="12">
+    <p class="muted" id="introStatus"></p>
+    <button class="primary" id="go">Start</button>
+  </section>
+  <section class="card hidden" id="test">
+    <div class="muted" id="progress"></div>
+    <div class="line" id="text"></div>
+    <div class="pair">
+      <div><strong>A</strong><audio id="a" controls preload="auto"></audio><label class="muted"><input type="checkbox" id="mpA"> mispronounced a word</label></div>
+      <div><strong>B</strong><audio id="b" controls preload="auto"></audio><label class="muted"><input type="checkbox" id="mpB"> mispronounced a word</label></div>
+    </div>
+    <div class="choices">
+      <button data-c="a">A is better</button>
+      <button data-c="same">About the same</button>
+      <button data-c="b">B is better</button>
+    </div>
+  </section>
+  <section class="card hidden" id="done"><h2>Thank you!</h2><p>Your answers are saved.</p></section>
+</main>
+<script>
+(() => {
+  const KEY = new URLSearchParams(location.search).get('k') || '';
+  const $ = (id) => document.getElementById(id);
+  const api = (p, init = {}) => fetch(p, { ...init, headers: { 'x-bakeoff-key': KEY, 'content-type': 'application/json', ...(init.headers || {}) } });
+  let trials = [], i = 0, listener = '';
+
+  $('go').onclick = async () => {
+    listener = $('listener').value.trim();
+    if (!/^[A-Za-z0-9]{1,12}$/.test(listener)) return ($('introStatus').textContent = 'Letters and numbers only, please.');
+    const res = await api('/api/tts');
+    if (!res.ok) return ($('introStatus').textContent = 'This link is missing its access key.');
+    const { lines, clips } = await res.json();
+    const systems = Object.keys(clips);
+    if (systems.length < 2) return ($('introStatus').textContent = 'The clips are not ready yet (run pnpm bakeoff:tts).');
+    const [s1, s2] = systems.slice(0, 2);
+    const done = new Set(JSON.parse(localStorage.getItem('bakeoff-listen-' + listener) || '[]'));
+    trials = lines
+      .filter((l) => clips[s1][l.id] && clips[s2][l.id] && !done.has(l.id))
+      .map((l) => (Math.random() < 0.5 ? { line: l, a: s1, b: s2 } : { line: l, a: s2, b: s1 }))
+      .map((t) => ({ ...t, fa: clips[t.a][t.line.id], fb: clips[t.b][t.line.id] }));
+    trials.sort(() => Math.random() - 0.5);
+    $('intro').classList.add('hidden');
+    if (!trials.length) return $('done').classList.remove('hidden');
+    $('test').classList.remove('hidden');
+    render();
+  };
+
+  function render() {
+    const t = trials[i];
+    $('progress').textContent = `${i + 1} of ${trials.length}`;
+    $('text').textContent = `“${t.line.text}”`;
+    $('a').src = `/tts/${t.a}/${t.fa}?k=${encodeURIComponent(KEY)}`;
+    $('b').src = `/tts/${t.b}/${t.fb}?k=${encodeURIComponent(KEY)}`;
+    $('mpA').checked = false;
+    $('mpB').checked = false;
+  }
+
+  document.querySelectorAll('.choices button').forEach((btn) => {
+    btn.onclick = async () => {
+      const t = trials[i];
+      const res = await api('/api/vote', {
+        method: 'POST',
+        body: JSON.stringify({ listener, lineId: t.line.id, a: t.a, b: t.b, choice: btn.dataset.c, mispronouncedA: $('mpA').checked, mispronouncedB: $('mpB').checked }),
+      });
+      if (!res.ok) return alert('Could not save, please try again.');
+      const key = 'bakeoff-listen-' + listener;
+      localStorage.setItem(key, JSON.stringify([...JSON.parse(localStorage.getItem(key) || '[]'), t.line.id]));
+      i++;
+      if (i >= trials.length) { $('test').classList.add('hidden'); $('done').classList.remove('hidden'); }
+      else render();
+    };
+  });
+})();
+</script>
+</body>
+</html>

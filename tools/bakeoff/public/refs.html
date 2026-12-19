@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bake-off references</title>
+<style>
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #15171a; background: #f6f7f9; }
+  main { max-width: 820px; margin: 0 auto; padding: 20px 16px 60px; }
+  .item { background: #fff; border: 1px solid #d9dde3; border-radius: 10px; padding: 14px; margin: 10px 0; }
+  .q { color: #5d6470; font-size: 14px; }
+  textarea { width: 100%; min-height: 90px; font: inherit; padding: 8px; border: 1px solid #d9dde3; border-radius: 8px; box-sizing: border-box; }
+  audio { width: 100%; margin: 6px 0; }
+  button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid #2b59c3; background: #2b59c3; color: #fff; cursor: pointer; }
+  .saved { color: #067647; font-size: 13px; margin-left: 8px; }
+  h2 { font-size: 17px; margin: 28px 0 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Reference transcripts</h1>
+  <p>Type exactly what the speaker said in the free answers (p17–p20), including Hindi words in Roman script.
+    Leave out "um" and "uh". Do this <strong>before</strong> looking at any vendor transcript, so the reference is not biased toward one vendor.
+    A read prompt only needs a reference if the speaker clearly said something different from the text.</p>
+  <label><input type="checkbox" id="showRead"> Show read prompts too</label>
+  <div id="list"></div>
+</main>
+<script>
+(() => {
+  const KEY = new URLSearchParams(location.search).get('k') || '';
+  const api = (p, init = {}) => fetch(p, { ...init, headers: { 'x-bakeoff-key': KEY, ...(init.headers || {}) } });
+  const list = document.getElementById('list');
+
+  async function load() {
+    const [promptsRes, sessionsRes] = await Promise.all([api('/api/prompts'), api('/api/sessions')]);
+    if (!sessionsRes.ok) { list.textContent = 'This page needs the admin link printed by the server.'; return; }
+    const prompts = await promptsRes.json();
+    const sessions = await sessionsRes.json();
+    const showRead = document.getElementById('showRead').checked;
+    list.textContent = '';
+    for (const s of sessions) {
+      const h = document.createElement('h2');
+      h.textContent = `${s.sessionId} · ${s.refs.length} references`;
+      list.append(h);
+      for (const p of prompts) {
+        if (!s.recorded.includes(p.id) || (p.kind !== 'free' && !showRead)) continue;
+        const item = document.createElement('div');
+        item.className = 'item';
+        const q = document.createElement('div');
+        q.className = 'q';
+        q.textContent = `${p.id} · ${p.text}`;
+        const audio = document.createElement('audio');
+        audio.controls = true;
+        audio.preload = 'none';
+        audio.src = `/audio/${s.sessionId}/${p.id}.wav?k=${encodeURIComponent(KEY)}`;
+        const ta = document.createElement('textarea');
+        ta.placeholder = p.kind === 'free' ? 'What they said…' : 'Only if they said something different from the text';
+        const btn = document.createElement('button');
+        btn.textContent = 'Save';
+        const saved = document.createElement('span');
+        saved.className = 'saved';
+        btn.onclick = async () => {
+          const r = await api(`/api/reference/${s.sessionId}/${p.id}`, { method: 'PUT', body: ta.value });
+          saved.textContent = r.ok ? (ta.value.trim() ? 'Saved' : 'Cleared') : 'Failed';
+        };
+        api(`/api/reference/${s.sessionId}/${p.id}`).then((r) => r.json()).then((j) => { ta.value = j.text || ''; });
+        item.append(q, audio, ta, btn, saved);
+        list.append(item);
+      }
+    }
+  }
+  document.getElementById('showRead').onchange = load;
+  load();
+})();
+</script>
+</body>
+</html>
