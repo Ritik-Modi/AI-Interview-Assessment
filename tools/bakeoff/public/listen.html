@@ -26,7 +26,7 @@
 <main>
   <h1>Which voice sounds better?</h1>
   <section class="card" id="intro">
-    <p>You will hear 10 sentences an AI interviewer might say, each in two of the voices we are testing. Play both, then pick the one you would rather talk to for 20 minutes.
+    <p>You will hear 10 sentences an AI interviewer might say, each in two voices. Play both, then pick the one you would rather talk to for 20 minutes.
       Wear earphones if you can.</p>
     <label for="listener">Your initials or a nickname (letters and numbers only)</label>
     <input type="text" id="listener" maxlength="12">
@@ -63,15 +63,11 @@
     const { lines, clips } = await res.json();
     const systems = Object.keys(clips);
     if (systems.length < 2) return ($('introStatus').textContent = 'The clips are not ready yet (run pnpm bakeoff:tts).');
-    // Every pair of voices, rotated across the lines; A/B order is random.
-    const pairs = [];
-    for (let x = 0; x < systems.length; x++) for (let y = x + 1; y < systems.length; y++) pairs.push([systems[x], systems[y]]);
+    const [s1, s2] = systems.slice(0, 2);
     const done = new Set(JSON.parse(localStorage.getItem('bakeoff-listen-' + listener) || '[]'));
-    const offset = Math.floor(Math.random() * pairs.length);
     trials = lines
-      .map((l, n) => ({ line: l, pair: pairs[(n + offset) % pairs.length] }))
-      .filter((t) => clips[t.pair[0]][t.line.id] && clips[t.pair[1]][t.line.id] && !done.has(t.line.id))
-      .map((t) => (Math.random() < 0.5 ? { line: t.line, a: t.pair[0], b: t.pair[1] } : { line: t.line, a: t.pair[1], b: t.pair[0] }))
+      .filter((l) => clips[s1][l.id] && clips[s2][l.id] && !done.has(l.id))
+      .map((l) => (Math.random() < 0.5 ? { line: l, a: s1, b: s2 } : { line: l, a: s2, b: s1 }))
       .map((t) => ({ ...t, fa: clips[t.a][t.line.id], fb: clips[t.b][t.line.id] }));
     trials.sort(() => Math.random() - 0.5);
     $('intro').classList.add('hidden');

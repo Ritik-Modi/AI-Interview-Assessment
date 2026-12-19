@@ -83,10 +83,8 @@ Decided before seeing any numbers, so the data can't be read to fit a favourite:
 1. **STT gate:** streaming "finalize → final" p50 ≤ 400 ms from Jaipur. A vendor over it is out unless every vendor is.
 2. **STT pick:** highest tech-term recall on all prompts. If two are within 2 points, the lower read-Hinglish WER wins, then the lower read-English WER. Number accuracy below 85% is flagged, because the interviewer reasons about "O of n squared" and "ten to the power five".
 3. **Keyterms:** adopt them in the worker only if the "+kt" run raises tech-term recall by 3 points or more for the chosen vendor.
-4. **TTS gate:** first byte p50 ≤ 350 ms. **TTS pick:** the voice preferred in more A/B votes (10+ listeners); if within 10%, the cheaper one to run at launch (Bulbul v4 Flash, ₹2 per 1k characters vs about ₹3.4 for ElevenLabs; Caramel-2 has no per-character fee but needs its own GPU machine).
+4. **TTS gate:** first byte p50 ≤ 350 ms. **TTS pick:** the voice preferred in more A/B votes (10+ listeners); if within 10%, the cheaper one (Bulbul v4 Flash, ₹2 per 1k characters vs about ₹3.4).
 5. Phone-mic WER more than 1.5× laptop-mic WER for the winner goes to T12 as a reason for the "use earphones" nudge.
-
-Caramel-2 (open source, English only, local on the Mac) was added as a third TTS voice on 19 Dec. If it wins the A/B test, it still needs a Linux/NVIDIA port and a cost check (one machine serves few concurrent sessions) before it can replace a paid voice. Its first byte here was 209 ms p50 on the M4 MacBook.
 
 Prior from the plan (§4.2), to be confirmed or overturned: Sarvam Saaras v4 is the strongest Hinglish candidate and Bulbul v4 Flash the default voice. Deepgram's Hindi code-switching is unverified.
 

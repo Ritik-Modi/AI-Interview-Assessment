@@ -244,7 +244,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse, keys:
 
   if (method === 'GET' && url.pathname === '/api/tts') {
     const all = fs.existsSync(TTS_DIR) ? fs.readdirSync(TTS_DIR).filter((d) => /^[a-z0-9-]+$/.test(d)).sort() : [];
-    // The page pairs these up; real voices win over the offline mocks.
+    // The page compares the first two systems; real vendors win over the offline mocks.
     const real = all.filter((d) => !d.startsWith('mock-'));
     const systems = real.length >= 2 ? real : all;
     const clips: Record<string, Record<string, string>> = {};

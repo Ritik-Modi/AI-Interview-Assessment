@@ -33,23 +33,6 @@ export interface TtsRun {
 
 export const TTS_DIR = path.join(DATA, 'tts');
 
-/** Streamed WAVs carry 0xFFFFFFFF sizes (length unknown up front); write the real ones. */
-export function fixWavSizes(buf: Buffer): Buffer {
-  if (buf.length < 44 || buf.toString('ascii', 0, 4) !== 'RIFF') return buf;
-  const out = Buffer.from(buf);
-  out.writeUInt32LE(out.length - 8, 4);
-  let off = 12;
-  while (off + 8 <= out.length) {
-    const id = out.toString('ascii', off, off + 4);
-    if (id === 'data') {
-      out.writeUInt32LE(out.length - off - 8, off + 4);
-      break;
-    }
-    off += 8 + out.readUInt32LE(off + 4);
-  }
-  return out;
-}
-
 async function timeOne(system: TtsSystem, text: string, key: string): Promise<{ firstByteMs: number; totalMs: number; audio: Buffer }> {
   const t0 = performance.now();
   const res = await system.request(text, key);
@@ -75,18 +58,17 @@ async function main() {
   const ids = (a.get('systems') ?? DEFAULT_TTS.join(',')).split(',').map((s) => s.trim());
   const reps = Number(a.get('reps') ?? 3);
   const location = process.env.BAKEOFF_LOCATION || a.get('location') || 'unknown';
-  const systems: TtsSystem[] = [];
-  for (const id of ids) {
+  const systems = ids.map((id) => {
     const s = ttsById(id);
     if (!s) throw new Error(`unknown TTS system "${id}"`);
+    return s;
+  }).filter((s) => {
     if (s.keyEnv && !process.env[s.keyEnv]) {
       console.log(`skip ${s.id}: ${s.keyEnv} is not set`);
-    } else if (s.available && !(await s.available())) {
-      console.log(`skip ${s.id}: its local server is not running (see tools/bakeoff/README.md)`);
-    } else {
-      systems.push(s);
+      return false;
     }
-  }
+    return true;
+  });
 
   const chars = TTS_LINES.reduce((n, l) => n + l.text.length, 0) * reps;
   for (const s of systems) console.log(`  ${s.id.padEnd(18)} ${chars} characters ≈ ₹${((chars / 1000) * s.inrPer1kChars).toFixed(1)}`);
@@ -108,7 +90,7 @@ async function main() {
           if (rep === 0) {
             const file = path.join(TTS_DIR, s.id, `${line.id}.${s.ext}`);
             fs.mkdirSync(path.dirname(file), { recursive: true });
-            fs.writeFileSync(file, s.ext === 'wav' ? fixWavSizes(r.audio) : r.audio);
+            fs.writeFileSync(file, r.audio);
           }
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);

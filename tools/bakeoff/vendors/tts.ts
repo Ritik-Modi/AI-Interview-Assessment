@@ -1,7 +1,7 @@
-// TTS systems for the listening test and the first-byte latency test:
-// Sarvam Bulbul v4 Flash, ElevenLabs Flash v2.5 (lowest latency in the plan's
-// §4 table, Indian-accent voices available) and Caramel-2 (open source, runs
-// locally). All stream over HTTP, so first byte is comparable.
+// TTS systems for the listening test and the first-byte latency test.
+// Sarvam Bulbul v4 Flash against ElevenLabs Flash v2.5 (lowest latency in
+// the plan's §4 table, Indian-accent voices available). Both stream MP3 over
+// HTTP, so first byte is comparable.
 
 import { encodeWav } from '../lib/wav';
 
@@ -14,8 +14,6 @@ export interface TtsSystem {
   /** Returns the streaming response; the caller times the first chunk. */
   request(text: string, key: string): Promise<Response>;
   ext: 'mp3' | 'wav';
-  /** Local models: resolves false when the model server is not running. */
-  available?(): Promise<boolean>;
 }
 
 const env = (name: string, fallback: string) => process.env[name] || fallback;
@@ -57,29 +55,6 @@ const elevenlabs: TtsSystem = {
   },
 };
 
-/**
- * Caramel-2 (Cloudy, Apache-2.0): open-source English TTS that runs on an
- * Apple Silicon Mac. Served by tools/bakeoff/caramel_server.py, which streams
- * 48 kHz WAV. Free per character, but it needs its own machine per few
- * concurrent sessions, and it is untested off macOS.
- */
-const caramelUrl = () => env('CARAMEL_URL', 'http://127.0.0.1:5181');
-const caramel: TtsSystem = {
-  id: 'caramel-2',
-  label: 'Caramel-2 (open source, local)',
-  keyEnv: null,
-  inrPer1kChars: 0,
-  ext: 'wav',
-  request: (text) =>
-    fetch(`${caramelUrl()}/tts`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, voice: env('CARAMEL_VOICE', 'caramel-2-female') }),
-    }),
-  available: () =>
-    fetch(caramelUrl(), { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false),
-};
-
 /** Offline stand-in: a short tone, pitched per system, so the listening page can be tried without keys. */
 function mockTts(id: string, hz: number): TtsSystem {
   return {
@@ -98,8 +73,8 @@ function mockTts(id: string, hz: number): TtsSystem {
   };
 }
 
-export const TTS_SYSTEMS: TtsSystem[] = [sarvam, elevenlabs, caramel, mockTts('mock-tts-a', 440), mockTts('mock-tts-b', 523)];
-export const DEFAULT_TTS = ['sarvam-bulbul', 'elevenlabs-flash', 'caramel-2'];
+export const TTS_SYSTEMS: TtsSystem[] = [sarvam, elevenlabs, mockTts('mock-tts-a', 440), mockTts('mock-tts-b', 523)];
+export const DEFAULT_TTS = ['sarvam-bulbul', 'elevenlabs-flash'];
 
 export function ttsById(id: string): TtsSystem | undefined {
   return TTS_SYSTEMS.find((s) => s.id === id);
