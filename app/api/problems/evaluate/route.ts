@@ -80,6 +80,7 @@ export async function POST(request: Request): Promise<Response> {
       // stdout/stderr are left empty: they would include hidden-test output.
       await insertCodeSubmission(userId, {
         interview_id: interviewId,
+        kind: 'submit',
         problem_id: problem.id,
         language,
         code,

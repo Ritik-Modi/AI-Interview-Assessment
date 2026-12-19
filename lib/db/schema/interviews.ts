@@ -1,5 +1,6 @@
 // interviews (one per session) and the rows that belong to one: transcripts
-// (written turn by turn), code_submissions and feedback (1:1). Only
+// (written turn by turn), code_submissions and feedback (1:1, the report
+// header; per-item rubric scores live in reports.ts). Only
 // interviews has a user_id; the child tables are owned through interview_id,
 // so repo functions join through interviews to check ownership.
 
@@ -79,6 +80,8 @@ export const codeSubmissions = pgTable(
       .notNull()
       .references(() => interviews.id, { onDelete: 'cascade' }),
     problem_id: uuid('problem_id').references(() => problems.id, { onDelete: 'set null' }),
+    /** 'run' checks visible tests only; 'submit' judges every test. */
+    kind: text('kind').$type<'run' | 'submit'>().notNull().default('run'),
     language: text('language').notNull(),
     code: text('code').notNull(),
     stdout: text('stdout'),
@@ -110,6 +113,14 @@ export const feedback = pgTable(
       .default(sql`'{}'::text[]`),
     suggestions: text('suggestions').array(),
     model: text('model'),
+    /** Rubric version the report was graded with (T8). Null for v1 reports. */
+    rubric_id: text('rubric_id'),
+    insufficient_evidence: boolean('insufficient_evidence').notNull().default(false),
+    /** The candidate's words or code contained instructions aimed at the grader. */
+    injection_suspected: boolean('injection_suspected').notNull().default(false),
+    /** Claims the model made, and how many were dropped by quote checks (T9 reads these). */
+    claims_total: integer('claims_total'),
+    claims_dropped: integer('claims_dropped'),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

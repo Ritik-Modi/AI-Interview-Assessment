@@ -28,83 +28,26 @@ import { Button } from '@/app/src/components/ui/button';
 import { Skeleton } from '@/app/src/components/ui/skeleton';
 import { cn } from '@/app/src/lib/utils';
 import { roleLabel } from '../../_parts/roles';
+import {
+  dateLine,
+  TAG_TINT,
+  tagLabel,
+  verdict,
+  type Feedback,
+  type Interview,
+  type ReportView,
+} from './_parts/report-bits';
+import { RubricReport } from './_parts/rubric-report';
 
-/* ─── Types (shape of GET/POST /api/interviews/[id]/feedback and GET /api/interviews/[id]) ─── */
-type Feedback = {
-  id: string;
-  interview_id: string;
-  score: number | null;
-  summary: string | null;
-  strengths: string[] | null;
-  weaknesses: string[] | null;
-  weak_tags: string[];
-  suggestions: string[] | null;
-  model: string | null;
-  created_at: string;
-};
-
-type Interview = {
-  id: string;
-  type: 'technical_screen' | 'coding';
-  role: string;
-  started_at: string;
-  ended_at: string | null;
-};
-
-const ACRONYMS = new Set([
-  'db',
-  'api',
-  'sql',
-  'os',
-  'oop',
-  'dsa',
-  'js',
-  'llm',
-  'rag',
-  'css',
-  'html',
-]);
-/** 'db-indexing' → 'DB indexing'; mid-sentence: 'time-complexity' → 'time complexity' */
-function tagLabel(tag: string, capitalise = true) {
-  return tag
-    .split('-')
-    .filter(Boolean)
-    .map((w, i) =>
-      ACRONYMS.has(w)
-        ? w.toUpperCase()
-        : i === 0 && capitalise
-          ? w[0].toUpperCase() + w.slice(1)
-          : w,
-    )
-    .join(' ');
-}
-
-const TAG_TINT = ['teal', 'pink', 'violet', 'orange', 'blue'] as const;
-
-function verdict(score: number) {
-  if (score >= 75) return { label: 'Strong', cls: 'bg-brand-lime' };
-  if (score >= 50) return { label: 'Getting there', cls: 'bg-brand-yellow' };
-  return { label: 'Needs work', cls: 'bg-brand-pink' };
-}
-
-function dateLine(interview: Interview | null) {
-  if (!interview?.started_at) return null;
-  const start = new Date(interview.started_at);
-  const date = start.toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-  if (!interview.ended_at) return date;
-  const mins = Math.round((new Date(interview.ended_at).getTime() - start.getTime()) / 60000);
-  return mins > 0 ? `${date} · ${mins} min` : date;
-}
+// Reports from before T8 have no rubric (`report` is null) and keep the
+// v1 layout (LegacyReport). New reports use RubricReport.
 
 export default function FeedbackPage() {
   const params = useParams();
   const interviewId = params.interviewId as string;
 
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [report, setReport] = useState<ReportView | null>(null);
   const [interview, setInterview] = useState<Interview | null>(null);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
@@ -127,6 +70,7 @@ export default function FeedbackPage() {
         if (fbRes.ok) {
           const fbData = await fbRes.json();
           setFeedback(fbData.feedback);
+          setReport(fbData.report ?? null);
         } else if (fbRes.status === 404) {
           // No feedback yet — trigger generation
           setGenerating(true);
@@ -136,6 +80,7 @@ export default function FeedbackPage() {
           if (genRes.ok) {
             const genData = await genRes.json();
             setFeedback(genData.feedback);
+            setReport(genData.report ?? null);
           } else {
             const errData = await genRes.json().catch(() => ({ error: 'Generation failed' }));
             setError(errData.error);
@@ -172,7 +117,12 @@ export default function FeedbackPage() {
             body={error || 'Feedback not available'}
             action={
               <div className="flex flex-wrap justify-center gap-2">
-                <Button asChild variant="pop">
+                {error && (
+                  <Button variant="pop" onClick={() => window.location.reload()}>
+                    Try again
+                  </Button>
+                )}
+                <Button asChild variant={error ? 'outline' : 'pop'}>
                   <Link href="/interview">Start another interview</Link>
                 </Button>
                 <Button asChild variant="outline">
@@ -182,8 +132,15 @@ export default function FeedbackPage() {
             }
           />
         </div>
+      ) : report ? (
+        <RubricReport
+          interviewId={interviewId}
+          feedback={feedback}
+          report={report}
+          interview={interview}
+        />
       ) : (
-        <Report feedback={feedback} interview={interview} />
+        <LegacyReport feedback={feedback} interview={interview} />
       )}
     </AppShell>
   );
@@ -202,8 +159,8 @@ function PendingState({ generating }: { generating: boolean }) {
           </h1>
           {generating && (
             <p className="mt-2 max-w-xl text-ink-2">
-              Our AI is analyzing your entire interview transcript to produce detailed, actionable
-              feedback. This usually takes under a minute.
+              We are grading your interview against the rubric and checking every quote against your
+              transcript. This usually takes under a minute.
             </p>
           )}
         </div>
@@ -216,7 +173,13 @@ function PendingState({ generating }: { generating: boolean }) {
   );
 }
 
-function Report({ feedback, interview }: { feedback: Feedback; interview: Interview | null }) {
+function LegacyReport({
+  feedback,
+  interview,
+}: {
+  feedback: Feedback;
+  interview: Interview | null;
+}) {
   const score = feedback.score ?? 0;
   const v = verdict(score);
   const strengths = feedback.strengths ?? [];
