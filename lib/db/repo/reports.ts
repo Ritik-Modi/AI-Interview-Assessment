@@ -12,11 +12,13 @@ import {
   interviews,
   problems,
   reportFlags,
+  reportRatings,
   rubricScores,
   rubrics,
   type Feedback,
   type NewFeedback,
   type ReportFlag,
+  type ReportRating,
   type RubricRow,
   type RubricScore,
   type StoredClaim,
@@ -194,4 +196,38 @@ export async function listReportSubmissions(
     .leftJoin(problems, eq(problems.id, codeSubmissions.problem_id))
     .where(and(eq(codeSubmissions.interview_id, interviewId), eq(interviews.user_id, userId)))
     .orderBy(asc(codeSubmissions.created_at));
+}
+
+// ─── session ratings ────────────────────────────────────────────────────
+
+/** The candidate's rating of the session, or null if none (or not theirs). */
+export async function getRating(userId: string, interviewId: string): Promise<ReportRating | null> {
+  if (!isUuid(interviewId)) return null;
+  const [row] = await getDb()
+    .select(getTableColumns(reportRatings))
+    .from(reportRatings)
+    .innerJoin(interviews, eq(interviews.id, reportRatings.interview_id))
+    .where(and(eq(reportRatings.interview_id, interviewId), eq(interviews.user_id, userId)))
+    .limit(1);
+  return row ?? null;
+}
+
+/** Saves (or replaces) the rating. Null if the interview isn't the user's. */
+export async function rateReport(
+  userId: string,
+  interviewId: string,
+  input: { rating: number; comment?: string | null },
+): Promise<ReportRating | null> {
+  const interview = await getInterview(userId, interviewId);
+  if (!interview) return null;
+  const comment = input.comment?.trim() || null;
+  const [row] = await getDb()
+    .insert(reportRatings)
+    .values({ interview_id: interviewId, rating: input.rating, comment })
+    .onConflictDoUpdate({
+      target: reportRatings.interview_id,
+      set: { rating: input.rating, comment, updated_at: new Date() },
+    })
+    .returning();
+  return row;
 }

@@ -2,7 +2,7 @@
 // mock model, the stored view, claim flags, and "A cannot read or write B".
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import { feedback, reportFlags, rubricScores, rubrics } from '@/lib/db/schema';
+import { feedback, reportFlags, reportRatings, rubricScores, rubrics } from '@/lib/db/schema';
 import { createReport, reportPayload } from '@/lib/report/service';
 import { RUBRICS } from '@/lib/report/rubrics';
 import { strongScreen } from '@/test/fixtures/report-transcripts';
@@ -10,7 +10,7 @@ import { makeInterview, makeProblem, makeUser } from '@/test/integration/fixture
 import { testDb } from '@/test/integration/test-db';
 import { mockJsonModel } from '@/test/mock-model';
 import { getInterview, insertCodeSubmission, insertTranscriptTurn } from './interviews';
-import { flagClaim, getReport, saveReport } from './reports';
+import { flagClaim, getRating, getReport, rateReport, saveReport } from './reports';
 
 const A = 'user_a';
 const B = 'user_b';
@@ -255,5 +255,32 @@ describe('createReport + reportPayload', () => {
     await createReport(A, interview, { model: mockJsonModel(modelReply) });
     const [row] = await testDb().select().from(rubrics);
     expect(row.items.map((i) => i.key)).toEqual(RUBRICS.technical_screen.items.map((i) => i.key));
+  });
+});
+
+describe('rateReport + getRating', () => {
+  beforeEach(async () => {
+    await makeUser(A);
+    await makeUser(B);
+  });
+
+  it('saves one rating per interview and replaces it on a second rating', async () => {
+    const interview = await makeInterview(A, 'technical_screen');
+    expect(await getRating(A, interview.id)).toBeNull();
+
+    await rateReport(A, interview.id, { rating: 2, comment: '  voice lagged  ' });
+    expect(await getRating(A, interview.id)).toMatchObject({ rating: 2, comment: 'voice lagged' });
+
+    await rateReport(A, interview.id, { rating: 5, comment: '   ' });
+    expect(await testDb().$count(reportRatings)).toBe(1);
+    expect(await getRating(A, interview.id)).toMatchObject({ rating: 5, comment: null });
+  });
+
+  it('A cannot rate or read the rating of B’s interview', async () => {
+    const bInterview = await makeInterview(B, 'technical_screen');
+    await rateReport(B, bInterview.id, { rating: 4 });
+    expect(await rateReport(A, bInterview.id, { rating: 1 })).toBeNull();
+    expect(await getRating(A, bInterview.id)).toBeNull();
+    expect((await getRating(B, bInterview.id))?.rating).toBe(4);
   });
 });

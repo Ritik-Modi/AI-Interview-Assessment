@@ -37,6 +37,7 @@ import {
   type Interview,
   type ReportView,
 } from './_parts/report-bits';
+import { ReportRating } from './_parts/report-rating';
 import { RubricReport } from './_parts/rubric-report';
 
 // Reports from before T8 have no rubric (`report` is null) and keep the
@@ -140,7 +141,12 @@ export default function FeedbackPage() {
           interview={interview}
         />
       ) : (
-        <LegacyReport feedback={feedback} interview={interview} />
+        <>
+          <LegacyReport feedback={feedback} interview={interview} />
+          <div className="mt-6">
+            <ReportRating interviewId={interviewId} />
+          </div>
+        </>
       )}
     </AppShell>
   );

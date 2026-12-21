@@ -41,6 +41,37 @@ describe('validateEvent', () => {
     ).toBeNull();
   });
 
+  it('accepts the tester funnel events and rejects free text in them', () => {
+    expect(
+      validateEvent('interview_completed', {
+        interview_type: 'technical_screen',
+        end_reason: 'user_ended',
+        duration_sec: 912,
+      }),
+    ).not.toBeNull();
+    expect(
+      validateEvent('report_viewed', {
+        interview_type: 'coding',
+        has_rubric: true,
+        first_view: true,
+      }),
+    ).not.toBeNull();
+    expect(
+      validateEvent('report_rated', { interview_type: 'coding', rating: 4, has_comment: true }),
+    ).not.toBeNull();
+    expect(
+      validateEvent('report_rated', {
+        interview_type: 'coding',
+        rating: 4,
+        has_comment: true,
+        comment: 'the voice lagged',
+      }),
+    ).toBeNull();
+    expect(
+      validateEvent('report_rated', { interview_type: 'coding', rating: 6, has_comment: false }),
+    ).toBeNull();
+  });
+
   it('drops unknown event names', () => {
     expect(validateEvent('resume_uploaded' as never, {})).toBeNull();
   });

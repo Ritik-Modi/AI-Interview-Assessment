@@ -1,7 +1,8 @@
 // Rubric reports (T8). `rubrics` holds a copy of each rubric version from
 // lib/report/rubrics.ts; `rubric_scores` holds one row per interview and
 // rubric item, with the claims that survived quote checks; `report_flags`
-// records claims a user says are wrong (they feed the calibration set).
+// records claims a user says are wrong (they feed the calibration set);
+// `report_ratings` holds the candidate's 1–5 rating of the session.
 // Like the other child tables, scores and flags are owned through
 // interview_id, so repo functions join interviews to check ownership.
 
@@ -98,3 +99,24 @@ export type RubricRow = typeof rubrics.$inferSelect;
 export type RubricScore = typeof rubricScores.$inferSelect;
 export type NewRubricScore = typeof rubricScores.$inferInsert;
 export type ReportFlag = typeof reportFlags.$inferSelect;
+
+// How the candidate rated the whole session on the report page (1–5 and an
+// optional comment). One row per interview; rating again overwrites it.
+// Feeds tester feedback; it never changes the score.
+export const reportRatings = pgTable(
+  'report_ratings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    interview_id: uuid('interview_id')
+      .notNull()
+      .unique()
+      .references(() => interviews.id, { onDelete: 'cascade' }),
+    rating: integer('rating').notNull(),
+    comment: text('comment'),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check('report_ratings_rating_check', sql`${t.rating} between 1 and 5`)],
+);
+
+export type ReportRating = typeof reportRatings.$inferSelect;

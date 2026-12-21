@@ -44,6 +44,7 @@ import {
   type ReportView,
 } from './report-bits';
 import { ReportChat } from './report-chat';
+import { ReportRating } from './report-rating';
 
 type Item = ReportView['items'][number];
 type ClaimView = Item['claims'][number];
@@ -215,6 +216,10 @@ export function RubricReport({
           )}
         </div>
       )}
+
+      <Reveal delay={0.3} className="mt-6">
+        <ReportRating interviewId={interviewId} />
+      </Reveal>
 
       <Reveal delay={0.35} className="mt-6">
         <ReportChat interviewId={interviewId} />
