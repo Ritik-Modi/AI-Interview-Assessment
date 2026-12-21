@@ -8,6 +8,8 @@
 // dropped, not sent with fewer fields.
 //
 // Funnel (plan §5 M0): user_signed_up → interview_started → code_run.
+// Tester funnel: interview_started → interview_completed → report_viewed
+// → report_rated. "Abandoned" is a started session with no completed event.
 // =====================================================================
 
 import { z } from 'zod';
@@ -39,6 +41,27 @@ export const EVENT_SCHEMAS = {
     tests_passed: z.number().int().min(0).optional(),
     all_passed: z.boolean().optional(),
     in_interview: z.boolean(),
+  }),
+  // The session ended. Sent once, on the in_progress → completed change.
+  // end_reason: the round engine closed it (completed / idle / time_cap) or
+  // the candidate pressed End (user_ended).
+  interview_completed: z.strictObject({
+    interview_type: interviewType,
+    end_reason: z.enum(['completed', 'idle', 'time_cap', 'user_ended']),
+    duration_sec: z.number().int().min(0),
+  }),
+  // The report page loaded a report (every view, generated or not).
+  report_viewed: z.strictObject({
+    interview_type: interviewType,
+    has_rubric: z.boolean(),
+    first_view: z.boolean(),
+  }),
+  // The candidate rated the session on the report page. The comment itself
+  // stays in the DB (report_ratings); only whether there was one is sent.
+  report_rated: z.strictObject({
+    interview_type: interviewType,
+    rating: z.number().int().min(1).max(5),
+    has_comment: z.boolean(),
   }),
 } as const;
 

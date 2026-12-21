@@ -26,6 +26,7 @@ import {
   updateAiTurnText,
   type InterviewPatch,
 } from '@/lib/db/repo/interviews';
+import { trackInterviewCompleted } from '@/lib/analytics/interview';
 import { getLatestReadyResume, getResume, updateResume } from '@/lib/db/repo/resumes';
 import type { Interview, Transcript } from '@/lib/db/schema';
 import { buildContextPack, type ContextPack, type ProjectCard } from './context-pack';
@@ -164,6 +165,9 @@ export async function runTurn(
       ended ? FINAL_PATCH(now) : {},
     );
     if (!saved) return { kind: 'conflict' };
+    if (ended && interview.status === 'in_progress') {
+      trackInterviewCompleted(userId, interview, ended, now);
+    }
     await insertTranscriptTurn(userId, {
       interview_id: interview.id,
       turn_index: nextIndex(transcript),
@@ -248,6 +252,9 @@ export async function runTurn(
       ended ? FINAL_PATCH(Date.now()) : {},
     );
     if (!saved) console.error('[interview] round state changed during a turn', interview.id);
+    else if (ended && interview.status === 'in_progress') {
+      trackInterviewCompleted(userId, interview, ended);
+    }
   }
 
   return {

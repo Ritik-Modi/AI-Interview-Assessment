@@ -64,6 +64,13 @@
       "when": 1797679784628,
       "tag": "0008_voice_session_v2",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797834368338,
+      "tag": "0009_report_ratings",
+      "breakpoints": true
     }
   ]
 }

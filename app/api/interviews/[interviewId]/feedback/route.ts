@@ -4,6 +4,7 @@
 // rubric view with cited evidence; it is null for reports made before T8.
 
 import { requireUserId } from '@/app/src/lib/auth';
+import { captureServerEvent } from '@/lib/analytics/server';
 import { getInterview } from '@/lib/db/repo/interviews';
 import { createReport, reportPayload } from '@/lib/report/service';
 
@@ -36,6 +37,11 @@ export async function GET(_req: Request, { params }: Ctx): Promise<Response> {
     if (!payload) {
       return Response.json({ error: 'Feedback not found' }, { status: 404 });
     }
+    captureServerEvent(userId, 'report_viewed', {
+      interview_type: interview.type,
+      has_rubric: payload.report !== null,
+      first_view: false,
+    });
     return Response.json(payload);
   } catch (err) {
     return errorResponse(err, 'GET feedback');
@@ -53,7 +59,14 @@ export async function POST(_req: Request, { params }: Ctx): Promise<Response> {
     }
 
     const existing = await reportPayload(userId, interviewId);
-    if (existing) return Response.json(existing);
+    if (existing) {
+      captureServerEvent(userId, 'report_viewed', {
+        interview_type: interview.type,
+        has_rubric: existing.report !== null,
+        first_view: false,
+      });
+      return Response.json(existing);
+    }
 
     // An empty or off-topic interview still gets a report: every item is
     // "insufficient evidence" and no model is called (lib/report/assemble.ts).
@@ -62,6 +75,11 @@ export async function POST(_req: Request, { params }: Ctx): Promise<Response> {
     if (!payload) {
       return Response.json({ error: 'Interview not found' }, { status: 404 });
     }
+    captureServerEvent(userId, 'report_viewed', {
+      interview_type: interview.type,
+      has_rubric: payload.report !== null,
+      first_view: true,
+    });
     return Response.json(payload, { status: 201 });
   } catch (err) {
     return errorResponse(err, 'POST feedback');

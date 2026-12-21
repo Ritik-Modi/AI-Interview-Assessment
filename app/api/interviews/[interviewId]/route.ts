@@ -1,4 +1,5 @@
 import { requireUserId } from '@/app/src/lib/auth';
+import { trackInterviewCompleted } from '@/lib/analytics/interview';
 import { deleteEmptyInterview, getInterview, updateInterview } from '@/lib/db/repo/interviews';
 
 export const runtime = 'nodejs';
@@ -45,6 +46,12 @@ export async function PATCH(
       score: body.score ?? undefined,
       ended_at: body.status === 'completed' || body.status === 'abandoned' ? new Date() : undefined,
     });
+
+    // Count the session once: only when this call is what ended it. If the
+    // round engine closed it first, it already sent the event.
+    if (updated && interview.status === 'in_progress' && body.status === 'completed') {
+      trackInterviewCompleted(userId, interview, 'user_ended');
+    }
 
     return Response.json({ interview: updated });
   } catch (err) {
