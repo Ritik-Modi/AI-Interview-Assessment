@@ -3,7 +3,7 @@
 // and every write checks interview ownership first. A foreign or unknown
 // interview looks the same as a missing one: null or [].
 
-import { and, asc, desc, eq, getTableColumns, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { ContextPack } from '../../interview/context-pack';
 import type { RoundState } from '../../interview/round';
 import type { RoundSummary } from '../../interview/summary';
@@ -198,6 +198,26 @@ export async function updateAiTurnText(
     )
     .returning({ id: transcripts.id });
   return rows.length > 0;
+}
+
+/**
+ * Deletes transcript turns by index. The voice worker uses it to take back
+ * an interviewer turn nobody heard, with the candidate turn it answered
+ * (session.ts retractUnheardReply). Returns how many rows went.
+ */
+export async function deleteTranscriptTurns(
+  userId: string,
+  interviewId: string,
+  turnIndexes: number[],
+): Promise<number> {
+  if (!turnIndexes.length || !(await ownsInterview(userId, interviewId))) return 0;
+  const rows = await getDb()
+    .delete(transcripts)
+    .where(
+      and(eq(transcripts.interview_id, interviewId), inArray(transcripts.turn_index, turnIndexes)),
+    )
+    .returning({ id: transcripts.id });
+  return rows.length;
 }
 
 /** The interview's turns in order, or [] if it isn't the user's. */
