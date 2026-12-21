@@ -39,14 +39,20 @@ export type TurnTimings = {
   tts_first_byte_ms: number | null;
 };
 
-/** Offsets from VAD end. A stage before VAD end (STT can finalize early) counts as 0. */
+/**
+ * Offsets from VAD end. An STT final before VAD end belongs to an earlier
+ * speech segment of the same turn (the candidate paused, then went on), so it
+ * says nothing about this turn's STT wait: null, not 0. Later stages that
+ * come first count as 0.
+ */
 export function turnTimings(m: TurnMarks): TurnTimings {
   const base = m.vadEndAt;
   const since = (t: number | null) =>
     base === null || t === null ? null : Math.max(0, Math.round(t - base));
+  const sttEarly = base !== null && m.sttFinalAt !== null && m.sttFinalAt < base;
   return {
     vad_end_at: base === null ? null : new Date(base),
-    stt_final_ms: since(m.sttFinalAt),
+    stt_final_ms: sttEarly ? null : since(m.sttFinalAt),
     end_of_turn_ms: since(m.endOfTurnAt),
     llm_first_token_ms: since(m.llmFirstTokenAt),
     tts_first_byte_ms: since(m.ttsFirstByteAt),

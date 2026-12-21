@@ -3,6 +3,13 @@
 // for long after the candidate stops. Synthesized once per voice and model
 // with the same TTS settings as replies, then kept on disk, so a job
 // process loads them in milliseconds instead of paying a TTS call.
+//
+// The filler plays inside the reply's audio stream, ahead of its first
+// frame. LiveKit's caption sync starts when that stream starts playing and
+// paces the words by the TTS word timings, so the reply's timings are moved
+// back by the clip's length (shiftTimedTranscripts) and its first frame is
+// held until the clip has nearly played: the captions then start with the
+// reply's voice, not with the "Hmm."
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -86,6 +93,29 @@ export function clipFrames(clip: FillerClip, frameMs = 20): AudioFrame[] {
     frames.push(new AudioFrame(data, clip.sampleRate, clip.channels, data.length / clip.channels));
   }
   return frames;
+}
+
+/** Playing time of a clip, in seconds. */
+export function clipSeconds(clip: FillerClip): number {
+  return clip.data.length / clip.channels / clip.sampleRate;
+}
+
+/** Where LiveKit's TTS output puts the word timings of a frame (USERDATA_TIMED_TRANSCRIPT). */
+const TIMED_TRANSCRIPTS = 'lk.timed_transcripts';
+
+type TimedWord = { startTime?: number; endTime?: number };
+
+/**
+ * Moves the word timings carried by a reply frame `seconds` later, so caption
+ * sync counts the filler played in front of the reply. In place.
+ */
+export function shiftTimedTranscripts(frame: AudioFrame, seconds: number): void {
+  const words = frame.userdata[TIMED_TRANSCRIPTS];
+  if (!Array.isArray(words) || seconds <= 0) return;
+  for (const w of words as TimedWord[]) {
+    if (typeof w.startTime === 'number') w.startTime += seconds;
+    if (typeof w.endTime === 'number') w.endTime += seconds;
+  }
 }
 
 /** Cycles through the clips, never the same one twice in a row. */

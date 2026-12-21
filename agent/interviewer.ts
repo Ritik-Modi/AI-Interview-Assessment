@@ -5,18 +5,23 @@
 //
 //   onEnter     greeting (or, on a reconnect, a replay of the last line)
 //   sttNode     LiveKit's STT, with Hindi fillers and backchannels filtered
-//               (speech-filter.ts) before turn-taking sees them
+//               (speech-filter.ts) before turn-taking sees them; a lone
+//               "Mm-hmm." is held and put in front of the next real words
 //   llmNode     one runTurn('message') per committed candidate turn; the
 //               reply streams to TTS, which splits it at sentence ends
-//   ttsNode     LiveKit's TTS, plus a cached filler when the reply is slow,
-//               and the first-audio timestamp for voice_turn_metrics
+//   ttsNode     LiveKit's TTS, plus a cached filler when the reply is slow
+//               (captions wait for the reply's own voice), and the
+//               first-audio timestamp for voice_turn_metrics
 //   idle        VAD silence decides when to ask the engine; the engine's
 //               own clock decides nudge, check-in or end
 //   repeatLast  "Repeat the question" (RPC from the session page): says
 //               the last interviewer line again, not saved
 //
 // After every reply: if the candidate barged in, the saved interviewer turn
-// is cut to what was heard; the turn's timings are written.
+// is cut to what was heard; the turn's timings are written. If they barged
+// in before any of it played (they had only paused), their next turn is
+// merged with the one before it and the unheard reply is taken back
+// (retractUnheardReply), so one answer is not saved as two.
 // =====================================================================
 
 import { llm, stt, voice } from '@livekit/agents';
@@ -28,13 +33,19 @@ import { IDLE_RULES, type EndReason } from '@/lib/interview/round';
 import {
   recordHeardReply,
   refreshSummary,
+  retractUnheardReply,
   runTurn,
   type TurnResult,
 } from '@/lib/interview/session';
 import type { RepeatResult } from '@/lib/voice/room';
 import { EMPTY_MARKS, idleCheckDelayMs, turnTimings, type TurnMarks } from '@/lib/voice/timing';
-import { clipFrames, type FillerRotation } from './filler-audio';
-import { filterSpeechEvent } from './speech-filter';
+import {
+  clipFrames,
+  clipSeconds,
+  shiftTimedTranscripts,
+  type FillerRotation,
+} from './filler-audio';
+import { SpeechGate } from './speech-filter';
 
 /** Spoken when the model fails before saying anything. Not saved to the transcript. */
 const MODEL_ERROR_LINE = 'Sorry, I lost my train of thought there. Could you say that again?';
@@ -42,11 +53,19 @@ const MODEL_ERROR_LINE = 'Sorry, I lost my train of thought there. Could you say
 /** The longest candidate turn sent to the engine (the HTTP route's limit). */
 const MAX_TURN_CHARS = 4000;
 
+/**
+ * After a filler, the reply's first frame is sent this long before the clip
+ * ends: the audio output keeps a short buffer, so there is no gap.
+ */
+const FILLER_HANDOVER_MS = 80;
+
 export type InterviewerDeps = {
   userId: string;
   interviewId: string;
   fillers: FillerRotation;
   fillerAfterMs: number;
+  /** See SpeechGate: when a held "okay" goes through on its own. */
+  backchannelReleaseMs: number;
   /** The candidate is in this worker's room. */
   candidatePresent(): boolean;
   /** The interview ended: say goodbye (already queued as `handle`), then leave. */
@@ -95,6 +114,13 @@ export class InterviewerAgent extends voice.Agent {
   private replyHandle: voice.SpeechHandle | null = null;
   /** The last full interviewer line (reply, replay or idle prompt), for repeatLast. */
   private lastLine: string | null = null;
+  /** The STT gate of the open sttNode stream (held fillers and backchannels). */
+  private gate: SpeechGate | null = null;
+  /**
+   * AI turn index of the newest reply if the candidate cut it off before any
+   * of it played. Their next turn takes it back and merges with the one before.
+   */
+  private unheardAiTurn: number | null = null;
 
   // Timing marks collected from session events between turns.
   private lastVadEndAt: number | null = null;
@@ -105,7 +131,18 @@ export class InterviewerAgent extends voice.Agent {
   private serverIdleDueAt: number | null = null;
   private quietSince = Date.now();
 
-  readonly counters = { backchannels: 0, thinkingFillers: 0, fillersPlayed: 0, bargeIns: 0 };
+  readonly counters = {
+    backchannels: 0,
+    thinkingFillers: 0,
+    /** Held fillers or backchannels put in front of the next words. */
+    heldMerged: 0,
+    /** Held acknowledgements that went through on their own as a short answer. */
+    heldReleased: 0,
+    fillersPlayed: 0,
+    bargeIns: 0,
+    /** Candidate turns merged with the one before because its reply went unheard. */
+    turnsMerged: 0,
+  };
 
   constructor(private readonly deps: InterviewerDeps) {
     // The engine builds the real prompt every turn; this is never sent to a model.
@@ -117,6 +154,9 @@ export class InterviewerAgent extends voice.Agent {
   /** `speechAt`: when the speech actually ended (VAD backdates it by its silence window). */
   noteUserState(oldState: voice.UserState, newState: voice.UserState, speechAt: number): void {
     if (newState === 'speaking') this.clearIdle();
+    if (newState === 'speaking' || oldState === 'speaking') {
+      this.gate?.userSpeaking(newState === 'speaking');
+    }
     if (oldState === 'speaking' && newState !== 'speaking') {
       this.lastVadEndAt = speechAt;
       this.quietSince = speechAt;
@@ -126,6 +166,7 @@ export class InterviewerAgent extends voice.Agent {
 
   noteAgentState(oldState: voice.AgentState, newState: voice.AgentState): void {
     if (newState === 'speaking' || newState === 'thinking') this.clearIdle();
+    if (newState === 'speaking') this.gate?.agentSpoke();
     if (oldState === 'speaking' && newState !== 'speaking') {
       this.quietSince = Date.now();
       this.scheduleIdle();
@@ -143,6 +184,7 @@ export class InterviewerAgent extends voice.Agent {
   close(): void {
     this.ended = true;
     this.clearIdle();
+    this.gate?.close();
   }
 
   /**
@@ -202,14 +244,43 @@ export class InterviewerAgent extends voice.Agent {
   ): Promise<ReadableStream<stt.SpeechEvent | string> | null> {
     const events = await voice.Agent.default.sttNode(this, audio, modelSettings);
     if (!events) return null;
+    let output: TransformStreamDefaultController<stt.SpeechEvent | string> | null = null;
+    this.gate?.close();
+    const gate = new SpeechGate({
+      releaseAfterMs: this.deps.backchannelReleaseMs,
+      busy: () =>
+        this.session.userState === 'speaking' ||
+        this.session.agentState === 'speaking' ||
+        this.session.agentState === 'thinking',
+      release: (event) => {
+        this.counters.heldReleased++;
+        try {
+          output?.enqueue(event);
+        } catch {
+          // The STT stream closed meanwhile (session ending).
+        }
+      },
+    });
+    this.gate = gate;
     return events.pipeThrough(
       new TransformStream<stt.SpeechEvent | string, stt.SpeechEvent | string>({
+        start: (controller) => {
+          output = controller;
+        },
         transform: (event, controller) => {
           if (typeof event === 'string') return controller.enqueue(event);
-          const outcome = filterSpeechEvent(event, this.session.agentState === 'speaking');
-          if (outcome.kind === 'pass') return controller.enqueue(outcome.event);
+          const hadHeld = gate.heldText !== null;
+          const outcome = gate.push(event, this.session.agentState === 'speaking');
+          if (outcome.kind === 'pass') {
+            if (hadHeld && gate.heldText === null) this.counters.heldMerged++;
+            return controller.enqueue(outcome.event);
+          }
           if (outcome.final && outcome.reason === 'backchannel') this.counters.backchannels++;
           if (outcome.final && outcome.reason === 'thinking') this.counters.thinkingFillers++;
+        },
+        flush: () => {
+          output = null;
+          gate.close();
         },
       }),
     );
@@ -223,7 +294,8 @@ export class InterviewerAgent extends voice.Agent {
     this.turnReply ??= newReply({ ...EMPTY_MARKS, endOfTurnAt: Date.now() });
     const reply = this.turnReply;
 
-    const result = await this.engine({ action: 'message', text: text.slice(0, MAX_TURN_CHARS) });
+    const message = await this.withUnheardTurn(text);
+    const result = await this.engine({ action: 'message', text: message.slice(0, MAX_TURN_CHARS) });
     if (!result || result.kind === 'conflict') {
       this.turnReply = null;
       return null;
@@ -268,6 +340,11 @@ export class InterviewerAgent extends voice.Agent {
     let firstTaken = false;
     let pending: AudioFrame[] = [];
     let started = false;
+    let cancelled = false;
+    // Set when a filler plays: the reply's word timings move back by its
+    // length, and its first frame waits until the filler has nearly played.
+    let fillerSec = 0;
+    let fillerEndsAt = 0;
 
     return new ReadableStream<AudioFrame>({
       pull: async (controller) => {
@@ -281,18 +358,30 @@ export class InterviewerAgent extends voice.Agent {
             const timer = new Promise<'filler'>((r) => setTimeout(() => r('filler'), waitMs));
             if ((await Promise.race([first.then(() => 'audio' as const), timer])) === 'filler') {
               pending = clipFrames(clip);
+              fillerSec = clipSeconds(clip);
+              fillerEndsAt = Date.now() + fillerSec * 1000;
               reply!.fillerPlayed = true;
               this.counters.fillersPlayed++;
             }
           }
         }
         if (pending.length) return controller.enqueue(pending.shift()!);
+        const isFirst = !firstTaken;
         const r = firstTaken ? await reader.read() : await first;
         firstTaken = true;
-        if (r.done) controller.close();
-        else controller.enqueue(r.value);
+        if (r.done) return controller.close();
+        if (fillerSec > 0) {
+          shiftTimedTranscripts(r.value, fillerSec);
+          const holdMs = fillerEndsAt - FILLER_HANDOVER_MS - Date.now();
+          if (isFirst && holdMs > 0) await new Promise((res) => setTimeout(res, holdMs));
+          if (cancelled) return;
+        }
+        controller.enqueue(r.value);
       },
-      cancel: (reason) => reader.cancel(reason),
+      cancel: (reason) => {
+        cancelled = true;
+        return reader.cancel(reason);
+      },
     });
   }
 
@@ -377,11 +466,16 @@ export class InterviewerAgent extends voice.Agent {
   /** When the reply speech is done: keep what was heard, write the timings. */
   private track(handle: voice.SpeechHandle, reply: Reply): void {
     handle.addDoneCallback((sh) => {
+      // 'programmatic' is our own teardown (the call ended), not a barge-in:
+      // the candidate heard the reply until then, so keep it whole.
+      const bargeIn = sh.interrupted && sh._interruptSource !== 'programmatic';
+      // Nothing of it played (LiveKit adds no assistant item then): the
+      // candidate had only paused. The greeting answers no candidate turn.
+      if (bargeIn && reply.userTurnIndex !== null && !assistantText(sh.chatItems)) {
+        this.unheardAiTurn = reply.aiTurnIndex;
+      }
       void (async () => {
         await reply.saved;
-        // 'programmatic' is our own teardown (the call ended), not a barge-in:
-        // the candidate heard the reply until then, so keep it whole.
-        const bargeIn = sh.interrupted && sh._interruptSource !== 'programmatic';
         if (bargeIn) {
           this.counters.bargeIns++;
           if (reply.aiTurnIndex !== null) {
@@ -419,9 +513,35 @@ export class InterviewerAgent extends voice.Agent {
     );
   }
 
+  /**
+   * The candidate's text for the engine. If the reply to their previous turn
+   * went unheard, that pair is taken back and the earlier words go in front.
+   */
+  private async withUnheardTurn(text: string): Promise<string> {
+    const aiTurnIndex = this.unheardAiTurn;
+    this.unheardAiTurn = null;
+    if (aiTurnIndex === null) return text;
+    // The unheard reply's stream must have finished and been saved first.
+    await this.lastReplySaved;
+    try {
+      const earlier = await retractUnheardReply(
+        this.deps.userId,
+        this.deps.interviewId,
+        aiTurnIndex,
+      );
+      if (!earlier) return text;
+      this.counters.turnsMerged++;
+      return `${earlier.trim()} ${text}`;
+    } catch (err) {
+      this.deps.log('taking back an unheard reply failed', { error: (err as Error).message });
+      return text;
+    }
+  }
+
   /** A fixed line (replay or idle prompt), remembered for repeatLast. */
   private say(text: string): voice.SpeechHandle {
     this.lastLine = text;
+    this.unheardAiTurn = null;
     return this.session.say(text);
   }
 

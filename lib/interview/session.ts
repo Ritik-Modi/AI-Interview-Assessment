@@ -15,6 +15,8 @@
 
 import 'server-only';
 import {
+  deleteTranscriptTurns,
+  getInterview,
   getRecentWeakTags,
   getTranscript,
   insertTranscriptTurn,
@@ -274,6 +276,45 @@ export async function recordHeardReply(
 ): Promise<boolean> {
   const text = heard.trim() ? `${heard.trim()} …` : UNHEARD_REPLY;
   return updateAiTurnText(userId, interviewId, aiTurnIndex, text);
+}
+
+/**
+ * Takes back the newest interviewer turn when the candidate never heard any
+ * of it (they went on talking before it played), together with the
+ * candidate turn it answered, so the voice worker can save what they said
+ * before and after as one answer. The round state forgets the question it
+ * counted. Returns the earlier candidate text, or null (nothing changed) if
+ * that pair is no longer the newest, the state has moved on, the round is
+ * over, or the turn is the greeting.
+ */
+export async function retractUnheardReply(
+  userId: string,
+  interviewId: string,
+  aiTurnIndex: number,
+): Promise<string | null> {
+  const interview = await getInterview(userId, interviewId);
+  const state = interview?.round_state?.v === 1 ? interview.round_state : null;
+  if (!interview || interview.status !== 'in_progress' || !state || state.ended) return null;
+  const [user, ai] = (await getTranscript(userId, interviewId)).slice(-2);
+  const newestPair =
+    ai?.speaker === 'ai' &&
+    ai.turn_index === aiTurnIndex &&
+    user?.speaker === 'user' &&
+    user.turn_index === aiTurnIndex - 1 &&
+    user.text !== GREETING_USER_MESSAGE;
+  if (!newestPair || state.questions.at(-1)?.turn !== aiTurnIndex) return null;
+
+  const rolledBack: RoundState = {
+    ...state,
+    seq: state.seq + 1,
+    questionsInPhase: Math.max(0, state.questionsInPhase - 1),
+    questions: state.questions.slice(0, -1),
+    awaitingSince: null,
+    idleLevel: 0,
+  };
+  if (!(await saveRoundState(userId, interviewId, rolledBack, state.seq))) return null;
+  await deleteTranscriptTurns(userId, interviewId, [user.turn_index, ai.turn_index]);
+  return user.text;
 }
 
 /**

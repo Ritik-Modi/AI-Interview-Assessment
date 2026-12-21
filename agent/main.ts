@@ -150,7 +150,12 @@ export default defineAgent({
         apiKey: cfg.elevenLabsKey,
         model: cfg.sttModel,
         // Our VAD and turn detector decide when the turn ends; the STT
-        // commits when the framework flushes it at that point.
+        // commits when the framework flushes it at that point (at VAD end,
+        // or halfway through maxDelay when the turn detector expects more).
+        // Measured: a manual commit returns the final in 340–400 ms; Scribe's
+        // own VAD commit (0.5 s silence) took 670–880 ms after the audio
+        // ended, so "vad" would be slower, and "turn_prediction" would let
+        // Scribe end turns our detector is still waiting on.
         commitStrategy: 'manual',
         languageCode: cfg.sttLanguage,
         tagAudioEvents: false,
@@ -159,6 +164,9 @@ export default defineAgent({
       tts: data.tts.get(voiceChoice.key) ?? makeTts(cfg, voiceChoice.elevenLabsId),
       // The engine owns idle handling (20 s / 60 s / 3 min).
       userAwayTimeout: null,
+      // Captions follow the TTS word timings (LiveKit's default, set here
+      // because interviewer.ts shifts those timings past a filler clip).
+      useTtsAlignedTranscript: true,
       turnHandling: {
         // Default: LiveKit's text turn detector (multilingual, lists Hindi). It
         // reads the words, so "the hardest part was…" plus a 1.5 s pause is
@@ -169,15 +177,21 @@ export default defineAgent({
             ? new inference.TurnDetector({ version: 'v1-mini' })
             : new livekit.turnDetector.MultilingualModel(),
         endpointing: {
-          ...(cfg.minEndpointingMs !== null && { minDelay: cfg.minEndpointingMs }),
+          minDelay: cfg.minEndpointingMs,
           ...(cfg.maxEndpointingMs !== null && { maxDelay: cfg.maxEndpointingMs }),
         },
         interruption:
           cfg.interruptionMode === 'adaptive'
             ? // LiveKit Cloud's barge-in model tells backchannels from interruptions on audio.
               { mode: 'adaptive', minDuration: cfg.minInterruptionMs, minWords: 0 }
-            : // Barge-in needs one real word; the STT filter removes backchannels.
-              { mode: 'vad', minDuration: cfg.minInterruptionMs, minWords: 1 },
+            : // Barge-in needs real words (two by default); the STT filter removes
+              // backchannels and other scripts first, so "hmm" or a misheard
+              // echo never pauses the AI.
+              {
+                mode: 'vad',
+                minDuration: cfg.minInterruptionMs,
+                minWords: cfg.minInterruptionWords,
+              },
         // Each reply is a database write in the engine, so never start one
         // before the turn is final.
         preemptiveGeneration: { enabled: false },
@@ -189,6 +203,7 @@ export default defineAgent({
       interviewId: interview.id,
       fillers,
       fillerAfterMs: cfg.fillerAfterMs,
+      backchannelReleaseMs: cfg.backchannelReleaseMs,
       // After a network drop the candidate may already be talking to a new
       // worker in a new room; this one must not send idle prompts meanwhile.
       candidatePresent: () =>

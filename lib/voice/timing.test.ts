@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { EMPTY_MARKS, idleCheckDelayMs, percentile, turnTimings } from './timing';
 
 describe('turnTimings', () => {
+  it('records no STT wait when the final came before VAD end (a split turn)', () => {
+    // 7d18f811 turns 2, 4, 14 were stored as stt_final_ms = 0.
+    const m = { ...EMPTY_MARKS, vadEndAt: 10_000, sttFinalAt: 9_200, endOfTurnAt: 10_700 };
+    expect(turnTimings(m)).toMatchObject({ stt_final_ms: null, end_of_turn_ms: 700 });
+  });
+
   it('gives each stage as an offset from VAD end', () => {
     const t0 = 1_000_000;
     expect(
@@ -21,9 +27,10 @@ describe('turnTimings', () => {
     });
   });
 
-  it('is null without a VAD end, and clamps stages that came first to 0', () => {
+  it('is null without a VAD end, and clamps later stages that came first to 0', () => {
     expect(turnTimings({ ...EMPTY_MARKS, sttFinalAt: 5 }).stt_final_ms).toBeNull();
-    expect(turnTimings({ ...EMPTY_MARKS, vadEndAt: 100, sttFinalAt: 90 }).stt_final_ms).toBe(0);
+    expect(turnTimings({ ...EMPTY_MARKS, vadEndAt: 100, endOfTurnAt: 90 }).end_of_turn_ms).toBe(0);
+    expect(turnTimings({ ...EMPTY_MARKS, vadEndAt: 100, sttFinalAt: 100 }).stt_final_ms).toBe(0);
     expect(turnTimings({ ...EMPTY_MARKS, vadEndAt: 100 }).tts_first_byte_ms).toBeNull();
   });
 });

@@ -4,8 +4,15 @@ import path from 'node:path';
 import { stt, type tts } from '@livekit/agents';
 import { AudioFrame } from '@livekit/rtc-node';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clipFrames, FILLER_LINES, FillerRotation, loadFillerClips } from './filler-audio';
-import { filterSpeechEvent } from './speech-filter';
+import {
+  clipFrames,
+  clipSeconds,
+  FILLER_LINES,
+  FillerRotation,
+  loadFillerClips,
+  shiftTimedTranscripts,
+} from './filler-audio';
+import { filterSpeechEvent, SpeechGate } from './speech-filter';
 
 const T = stt.SpeechEventType;
 
@@ -37,9 +44,22 @@ describe('filterSpeechEvent', () => {
 
   it('never lets a thinking filler alone end the turn', () => {
     expect(filterSpeechEvent(event(T.FINAL_TRANSCRIPT, 'umm, ek second'), false)).toMatchObject({
-      kind: 'drop',
+      kind: 'hold',
       reason: 'thinking',
     });
+  });
+
+  it('drops Arabic guesses for short sounds, even while the interviewer listens', () => {
+    for (const text of ['طيب.', 'نعم.', 'بعد']) {
+      expect(filterSpeechEvent(event(T.INTERIM_TRANSCRIPT, text), true)).toMatchObject({
+        kind: 'drop',
+        reason: 'empty',
+      });
+      expect(filterSpeechEvent(event(T.FINAL_TRANSCRIPT, text), false)).toMatchObject({
+        kind: 'drop',
+        reason: 'empty',
+      });
+    }
   });
 
   it('writes Hindi fillers in Latin script in the transcript', () => {
@@ -51,6 +71,87 @@ describe('filterSpeechEvent', () => {
   it('leaves non-text events alone', () => {
     const start: stt.SpeechEvent = { type: T.START_OF_SPEECH };
     expect(filterSpeechEvent(start, true)).toEqual({ kind: 'pass', event: start });
+  });
+});
+
+describe('SpeechGate', () => {
+  afterEach(() => vi.useRealTimers());
+
+  function gate(busy = false) {
+    const released: stt.SpeechEvent[] = [];
+    const g = new SpeechGate({
+      releaseAfterMs: 2500,
+      busy: () => busy,
+      release: (e) => released.push(e),
+    });
+    return { g, released, setBusy: (b: boolean) => (busy = b) };
+  }
+  const text = (e: stt.SpeechEvent) => e.alternatives?.[0].text;
+
+  it('puts a held backchannel in front of the next real words', () => {
+    // 7d18f811 turns 10–12: "Mm-hmm." was answered on its own, then the real answer came.
+    vi.useFakeTimers();
+    const { g, released } = gate();
+    expect(g.push(event(T.FINAL_TRANSCRIPT, 'Mm-hmm.'), false).kind).toBe('hold');
+    const interim = g.push(event(T.INTERIM_TRANSCRIPT, 'So we embedded'), false);
+    expect(interim.kind === 'pass' && text(interim.event)).toBe('Mm-hmm. So we embedded');
+    const out = g.push(event(T.FINAL_TRANSCRIPT, 'So we embedded the student records.'), false);
+    expect(out.kind === 'pass' && text(out.event)).toBe(
+      'Mm-hmm. So we embedded the student records.',
+    );
+    expect(g.heldText).toBeNull();
+    vi.advanceTimersByTime(10_000);
+    expect(released).toEqual([]);
+  });
+
+  it('lets a lone "okay" through as a short answer after the candidate stays quiet', () => {
+    vi.useFakeTimers();
+    const { g, released } = gate();
+    g.push(event(T.FINAL_TRANSCRIPT, 'okay.'), false);
+    vi.advanceTimersByTime(2499);
+    expect(released).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(released.map((e) => [e.type, text(e)])).toEqual([[T.FINAL_TRANSCRIPT, 'okay.']]);
+  });
+
+  it('waits while the candidate speaks again, and restarts the wait when they stop', () => {
+    vi.useFakeTimers();
+    const { g, released } = gate();
+    g.push(event(T.FINAL_TRANSCRIPT, 'haan'), false);
+    vi.advanceTimersByTime(2000);
+    g.userSpeaking(true);
+    vi.advanceTimersByTime(5000);
+    expect(released).toEqual([]);
+    g.userSpeaking(false);
+    vi.advanceTimersByTime(2500);
+    expect(released.map(text)).toEqual(['haan']);
+  });
+
+  it('never sends a thinking filler on its own', () => {
+    vi.useFakeTimers();
+    const { g, released } = gate();
+    g.push(event(T.FINAL_TRANSCRIPT, 'hamma.'), false);
+    g.push(event(T.FINAL_TRANSCRIPT, 'umm'), false);
+    vi.advanceTimersByTime(10_000);
+    expect(released).toEqual([]);
+    expect(g.heldText).toBe('hamma. umm');
+  });
+
+  it('forgets what it held once the interviewer speaks, and releases nothing while busy', () => {
+    vi.useFakeTimers();
+    const { g, released, setBusy } = gate();
+    g.push(event(T.FINAL_TRANSCRIPT, 'okay'), false);
+    setBusy(true);
+    vi.advanceTimersByTime(3000);
+    expect(released).toEqual([]);
+    g.agentSpoke();
+    expect(g.heldText).toBeNull();
+  });
+
+  it('holds nothing while the interviewer speaks', () => {
+    const { g } = gate();
+    expect(g.push(event(T.FINAL_TRANSCRIPT, 'Mm-hmm.'), true).kind).toBe('drop');
+    expect(g.heldText).toBeNull();
   });
 });
 
@@ -106,6 +207,32 @@ describe('filler audio', () => {
     const frames = clipFrames(clip);
     expect(frames[0].samplesPerChannel).toBe(441);
     expect(frames.reduce((n, f) => n + f.samplesPerChannel, 0)).toBe(1000);
+  });
+
+  it('gives a clip its playing time', () => {
+    expect(
+      clipSeconds({ line: 'Hmm.', sampleRate: 22050, channels: 1, data: new Int16Array(11025) }),
+    ).toBe(0.5);
+    expect(
+      clipSeconds({ line: 'Hmm.', sampleRate: 16000, channels: 2, data: new Int16Array(16000) }),
+    ).toBe(0.5);
+  });
+
+  it("moves a reply frame's word timings past the filler, so captions wait for the reply", () => {
+    const words = [
+      { text: 'Got ', startTime: 0, endTime: 0.2 },
+      { text: 'it.', startTime: 0.2, endTime: 0.45 },
+    ];
+    const frame = new AudioFrame(new Int16Array(441), 22050, 1, 441, {
+      'lk.timed_transcripts': words,
+    });
+    shiftTimedTranscripts(frame, 0.6);
+    expect(words.map((w) => [w.startTime, w.endTime])).toEqual([
+      [0.6, 0.8],
+      [0.8, 1.05],
+    ]);
+    const plain = new AudioFrame(new Int16Array(441), 22050, 1, 441);
+    expect(() => shiftTimedTranscripts(plain, 0.6)).not.toThrow();
   });
 
   it('rotates without repeating the same filler twice in a row', () => {
