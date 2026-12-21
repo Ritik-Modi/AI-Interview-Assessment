@@ -6,6 +6,7 @@ import { mockJsonModel, promptText } from '@/test/mock-model';
 import {
   codeInjectionSubmissions,
   codeInjectionTurns,
+  codeOnlySubmissions,
   cricketScreen,
   emptyScreen,
   graderInjectionScreen,
@@ -171,6 +172,55 @@ describe('generateReport', () => {
     expect(report.insufficientEvidence).toBe(true);
     expect(report.summary).toBe(INSUFFICIENT_SUMMARY);
     expect(report.items.every((i) => i.score === null && i.claims.length === 0)).toBe(true);
+    expect(report.weakTags).toEqual([]);
+  });
+
+  it('a coding round with no transcript is graded from its submissions', async () => {
+    // The model can only cite code; it scores approach and code quality.
+    const model = mockJsonModel(
+      output([
+        {
+          key: 'approach',
+          score: 3,
+          claims: [strength('You used a hash map.', 'S1', 'if target - n in seen')],
+        },
+        {
+          key: 'code_quality',
+          score: 3,
+          claims: [strength('Clear names.', 'S2', 'best = max(best, s)')],
+        },
+      ]),
+    );
+    const { report } = await generateReport(
+      input(coding, { turns: [], submissions: codeOnlySubmissions }),
+      { model },
+    );
+    expect(model.doGenerateCalls).toHaveLength(1);
+    const prompt = promptText(model.doGenerateCalls[0]);
+    expect(prompt).toContain('Attempts: 4 runs, 1 submit');
+    expect(prompt).toContain('Reviewer notes (written by the app, not the candidate)');
+    expect(prompt).toContain('Kadane would be O(n)');
+    const byKey = Object.fromEntries(report.items.map((i) => [i.key, i.score]));
+    // Two Sum 10/10, Maximum Subarray 6/10 → mean 0.8 → 3.
+    expect(byKey).toMatchObject({ correctness: 3, approach: 3, code_quality: 3 });
+    expect(report.insufficientEvidence).toBe(false);
+    expect(report.total).toBeGreaterThan(0);
+    expect(report.summary).toBe('You explained your project and indexing well.');
+  });
+
+  it('a coding round the model cannot grade still reports the test results, not an empty report', async () => {
+    const model = mockJsonModel(output([], { summary: '', suggestions: [] }));
+    const { report } = await generateReport(
+      input(coding, { turns: [], submissions: codeOnlySubmissions }),
+      { model },
+    );
+    expect(report.insufficientEvidence).toBe(true);
+    expect(report.items.find((i) => i.key === 'correctness')?.score).toBe(3);
+    expect(report.total).toBeGreaterThan(0);
+    expect(report.summary).not.toBe(INSUFFICIENT_SUMMARY);
+    expect(report.summary).toContain('Two Sum: your submission passed 10 of 10 tests');
+    expect(report.summary).toContain('Maximum Subarray: your submission passed 6 of 10 tests');
+    expect(report.suggestions.join(' ')).toContain('Maximum Subarray');
     expect(report.weakTags).toEqual([]);
   });
 

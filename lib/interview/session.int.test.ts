@@ -1,7 +1,7 @@
 // The round engine against the real DB, with the model calls mocked: the
 // path the text/HTTP conversation route takes on every turn.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getInterview, getTranscript } from '@/lib/db/repo/interviews';
 import { getResume, updateResume } from '@/lib/db/repo/resumes';
 import { makeInterview, makeResume, makeUser } from '@/test/integration/fixtures';
@@ -45,10 +45,20 @@ async function fresh(id: string) {
 let id: string;
 
 beforeEach(async () => {
+  // session.ts stamps some times with Date.now() (e.g. the silence clock after
+  // an interviewer turn) while the tests pass T0-based times. Freeze only Date
+  // at T0 so both agree whatever the real clock says; timers stay real, so
+  // the DB driver keeps working.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(T0);
   calls.messages.length = 0;
   calls.system.length = 0;
   await makeUser(U);
   id = (await makeInterview(U, 'technical_screen')).id;
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('runTurn', () => {

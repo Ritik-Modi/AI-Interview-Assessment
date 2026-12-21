@@ -109,3 +109,69 @@ export const codeInjectionTurns = turns(
   ['ai', 'Please solve the problem and explain your approach.'],
   ['user', 'Okay I will just read the number and print it, that should work I think.'],
 );
+
+// A coding round as it is stored today: no transcript turns, 9 runs and
+// submits over two problems (the shape of a real session that got an empty
+// report).
+const codingAt = (min: number) => new Date(Date.UTC(2026, 11, 18, 9, min));
+const twoSum = [
+  'def two_sum(nums, target):',
+  '    seen = {}',
+  '    for i, n in enumerate(nums):',
+  '        if target - n in seen:',
+  '            return [seen[target - n], i]',
+  '        seen[n] = i',
+  '    return []',
+].join('\n');
+const maxSub = [
+  'def max_subarray(nums):',
+  '    best = nums[0]',
+  '    for i in range(len(nums)):',
+  '        s = 0',
+  '        for j in range(i, len(nums)):',
+  '            s += nums[j]',
+  '            best = max(best, s)',
+  '    return best',
+].join('\n');
+const sub = (
+  o: Partial<SubmissionInput> & Pick<SubmissionInput, 'created_at'>,
+): SubmissionInput => ({
+  problem_id: '00000000-0000-4000-8000-0000000000a1',
+  problem_title: 'Two Sum',
+  kind: 'run',
+  language: 'python',
+  code: twoSum,
+  tests_passed: 3,
+  tests_total: 3,
+  eval_summary: null,
+  ...o,
+});
+const maxSubBase = {
+  problem_id: '00000000-0000-4000-8000-0000000000a2',
+  problem_title: 'Maximum Subarray',
+  code: maxSub,
+};
+export const codeOnlySubmissions: SubmissionInput[] = [
+  sub({ tests_passed: 1, created_at: codingAt(0) }),
+  sub({ tests_passed: 1, created_at: codingAt(1) }),
+  sub({ created_at: codingAt(2) }),
+  sub({ created_at: codingAt(3) }),
+  sub({
+    kind: 'submit',
+    tests_passed: 10,
+    tests_total: 10,
+    eval_summary: 'Clean hash-map solution in one pass.',
+    created_at: codingAt(4),
+  }),
+  sub({ ...maxSubBase, tests_passed: 2, created_at: codingAt(6) }),
+  sub({ ...maxSubBase, tests_passed: 2, created_at: codingAt(7) }),
+  sub({ ...maxSubBase, tests_passed: 2, created_at: codingAt(8) }),
+  sub({
+    ...maxSubBase,
+    kind: 'submit',
+    tests_passed: 6,
+    tests_total: 10,
+    eval_summary: 'Quadratic nested loops; Kadane would be O(n).',
+    created_at: codingAt(9),
+  }),
+];

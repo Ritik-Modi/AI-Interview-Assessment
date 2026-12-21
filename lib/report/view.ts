@@ -3,6 +3,7 @@
 // the evidence, so cited turns can be shown next to each claim. Pure.
 
 import type { Feedback, ReportFlag, RubricRow, RubricScore } from '@/lib/db/schema';
+import type { CodingProblem } from './coding';
 import type { Evidence, EvidenceSource } from './evidence';
 
 export const EXCERPT_CHARS = 1500;
@@ -33,6 +34,8 @@ export type ReportView = {
   }[];
   /** Text of every cited turn or submission, keyed by ref. */
   excerpts: Record<string, { source: EvidenceSource; text: string; meta?: string }>;
+  /** Per-problem results of a coding round; [] when no code was run. */
+  problems: CodingProblem[];
 };
 
 export function toReportView(input: {
@@ -41,6 +44,7 @@ export function toReportView(input: {
   scores: RubricScore[];
   flags: ReportFlag[];
   evidence: Evidence[];
+  problems?: CodingProblem[];
 }): ReportView {
   const byKey = new Map(input.scores.map((s) => [s.item_key, s]));
   const flagged = new Set(input.flags.map((f) => `${f.rubric_score_id}:${f.claim_index}`));
@@ -86,5 +90,6 @@ export function toReportView(input: {
     injectionSuspected: input.feedback.injection_suspected,
     items,
     excerpts,
+    problems: input.problems ?? [],
   };
 }
