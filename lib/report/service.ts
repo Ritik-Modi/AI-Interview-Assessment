@@ -13,6 +13,7 @@ import {
 } from '@/lib/db/repo/reports';
 import type { Feedback, Interview, RubricRow } from '@/lib/db/schema';
 import { scoredFromTurn } from '@/lib/interview/round';
+import { codingProblems } from './coding';
 import { buildEvidence, type Evidence, type SubmissionInput } from './evidence';
 import { generateReport } from './generate';
 import { rubricFor } from './rubrics';
@@ -118,6 +119,7 @@ export async function reportPayload(
       ...stored,
       rubric,
       evidence: buildEvidence(session.turns, session.submissions),
+      problems: codingProblems(session.submissions),
     }),
   };
 }

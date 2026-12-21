@@ -142,6 +142,55 @@ describe('createReport + reportPayload', () => {
     expect(correctness?.claims[0].text).toBe('Your submission for Echo passed 1 of 2 tests.');
   });
 
+  it('coding round with no transcript: the report shows each problem from the submissions', async () => {
+    const interview = await makeInterview(A, 'coding');
+    const problem = await makeProblem({ title: 'Echo' });
+    const base = { interview_id: interview.id, problem_id: problem.id, language: 'python' };
+    for (const passed of [0, 1, 2]) {
+      await insertCodeSubmission(A, {
+        ...base,
+        kind: 'run',
+        code: 'print(input())',
+        tests_passed: passed,
+        tests_total: 2,
+      });
+    }
+    await insertCodeSubmission(A, {
+      ...base,
+      kind: 'submit',
+      code: 'print(input())',
+      tests_passed: 4,
+      tests_total: 4,
+      eval_summary: 'Reads and echoes the input; fine.',
+    });
+    const model = mockJsonModel({ items: [], summary: '', suggestions: [], weak_tags: [] });
+    await createReport(A, interview, { model });
+    const payload = await reportPayload(A, interview.id);
+    expect(payload?.feedback.summary).toContain('Echo: your submission passed 4 of 4 tests');
+    expect(payload?.feedback.score).toBeGreaterThan(0);
+    expect(payload?.report?.problems).toEqual([
+      {
+        ref: 'S1',
+        title: 'Echo',
+        language: 'python',
+        submitted: true,
+        testsPassed: 4,
+        testsTotal: 4,
+        runs: 3,
+        submits: 1,
+        reviewNotes: 'Reads and echoes the input; fine.',
+      },
+    ]);
+  });
+
+  it('technical screen: no code results in the report', async () => {
+    const interview = await screenFor(A);
+    await createReport(A, interview, { model: mockJsonModel(modelReply) });
+    const payload = await reportPayload(A, interview.id);
+    expect(payload?.report?.problems).toEqual([]);
+    expect(payload?.feedback.summary).toBe('Good project depth.');
+  });
+
   it('flags a claim once, keeping the claim text; updates the reason on a repeat', async () => {
     const interview = await screenFor(A);
     const saved = await createReport(A, interview, { model: mockJsonModel(modelReply) });

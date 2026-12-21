@@ -63,7 +63,9 @@ describe('buildEvidence', () => {
     expect(latestPerProblem(subs).map((s) => s.code.slice(0, 5))).toEqual(['x = 2', 'yyyyy']);
     const ev = buildEvidence([], subs);
     expect(ev[0]).toMatchObject({ ref: 'S1', source: 'submission', text: 'x = 2' });
-    expect(ev[0].meta).toBe('Problem: Two Sum. Language: python. Submitted. Tests passed: 2 of 3');
+    expect(ev[0].meta).toBe(
+      'Problem: Two Sum. Language: python. Submitted. Tests passed: 2 of 3. Attempts: 2 runs, 1 submit',
+    );
     expect(ev[1].meta).toContain('never submitted');
     expect(ev[1].text).toHaveLength(MAX_CODE_CHARS);
   });

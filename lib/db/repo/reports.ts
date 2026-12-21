@@ -166,6 +166,7 @@ export type ReportSubmission = {
   code: string;
   tests_passed: number | null;
   tests_total: number | null;
+  eval_summary: string | null;
   created_at: Date;
 };
 
@@ -185,6 +186,7 @@ export async function listReportSubmissions(
       code: codeSubmissions.code,
       tests_passed: codeSubmissions.tests_passed,
       tests_total: codeSubmissions.tests_total,
+      eval_summary: codeSubmissions.eval_summary,
       created_at: codeSubmissions.created_at,
     })
     .from(codeSubmissions)

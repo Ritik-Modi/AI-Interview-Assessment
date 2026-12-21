@@ -26,6 +26,8 @@ export type SubmissionInput = {
   code: string;
   tests_passed: number | null;
   tests_total: number | null;
+  /** Code review notes written by the app on Submit; never quotable. */
+  eval_summary?: string | null;
   created_at: Date;
 };
 
@@ -64,7 +66,7 @@ export function latestPerProblem(subs: SubmissionInput[]): SubmissionInput[] {
   return [...byProblem.values()].sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
 }
 
-function submissionMeta(s: SubmissionInput): string {
+function submissionMeta(s: SubmissionInput, all: SubmissionInput[]): string {
   const parts = [
     s.problem_title ? `Problem: ${s.problem_title}` : 'Problem: unknown',
     `Language: ${s.language}`,
@@ -73,6 +75,16 @@ function submissionMeta(s: SubmissionInput): string {
   if (s.tests_total != null && s.tests_passed != null) {
     parts.push(`Tests passed: ${s.tests_passed} of ${s.tests_total}`);
   }
+  const mine = all.filter((x) => (x.problem_id ?? 'none') === (s.problem_id ?? 'none'));
+  if (mine.length > 1) {
+    const runs = mine.filter((x) => x.kind === 'run').length;
+    parts.push(
+      `Attempts: ${runs} run${runs === 1 ? '' : 's'}, ${mine.length - runs} submit${mine.length - runs === 1 ? '' : 's'}`,
+    );
+  }
+  const notes = s.kind === 'submit' ? s.eval_summary?.trim() : undefined;
+  if (notes)
+    parts.push(`Reviewer notes (written by the app, not the candidate): ${notes.slice(0, 1000)}`);
   return parts.join('. ');
 }
 
@@ -84,7 +96,7 @@ export function buildEvidence(turns: TurnInput[], submissions: SubmissionInput[]
     ref: `S${i + 1}`,
     source: 'submission',
     text: s.code.slice(0, MAX_CODE_CHARS),
-    meta: submissionMeta(s),
+    meta: submissionMeta(s, submissions),
   }));
   return [...fromTurns, ...fromSubs];
 }

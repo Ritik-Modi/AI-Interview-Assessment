@@ -143,6 +143,8 @@ export function RubricReport({
         </Reveal>
       )}
 
+      {(report.problems?.length ?? 0) > 0 && <CodeResults problems={report.problems} />}
+
       {/* ─── Rubric items ─── */}
       <Reveal delay={0.15} className="mt-6 rounded-3xl border bg-card p-5 shadow-soft sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -245,6 +247,55 @@ export function RubricReport({
         </div>
       </Reveal>
     </>
+  );
+}
+
+/** Per-problem judge results of a coding round, straight from the submissions. */
+function CodeResults({ problems }: { problems: ReportView['problems'] }) {
+  return (
+    <Reveal delay={0.12} className="mt-6 rounded-3xl border bg-card p-5 shadow-soft sm:p-6">
+      <div className="flex items-center gap-3">
+        <IconTile icon={Code} tint="bg-brand-pink-soft" size="sm" />
+        <div>
+          <h2 className="font-display text-lg font-bold">Your code</h2>
+          <p className="text-sm text-ink-2">
+            Test results per problem. Only Submit runs the hidden tests.
+          </p>
+        </div>
+      </div>
+      <ul className="mt-5 space-y-3">
+        {problems.map((p) => {
+          const hasTests = p.testsTotal != null && p.testsPassed != null && p.testsTotal > 0;
+          const allPassed = hasTests && p.testsPassed === p.testsTotal;
+          const attempts = p.runs + p.submits;
+          return (
+            <li key={p.ref} className="rounded-2xl border p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-display font-bold">{p.title}</h3>
+                <Badge variant={allPassed ? 'lime' : p.submitted ? 'orange' : 'secondary'}>
+                  {allPassed ? <CheckCircle weight="fill" /> : <WarningCircle weight="fill" />}{' '}
+                  {hasTests
+                    ? `${p.testsPassed} of ${p.testsTotal} ${p.submitted ? 'tests' : 'visible tests'}`
+                    : 'No test result'}
+                </Badge>
+              </div>
+              <p className="mt-1 text-xs text-ink-3">
+                {p.language} · {p.submitted ? 'Submitted' : 'Run only, never submitted'} ·{' '}
+                {attempts} {attempts === 1 ? 'attempt' : 'attempts'} ({p.runs}{' '}
+                {p.runs === 1 ? 'run' : 'runs'}, {p.submits}{' '}
+                {p.submits === 1 ? 'submit' : 'submits'})
+              </p>
+              {p.reviewNotes && (
+                <p className="mt-2 text-sm leading-relaxed text-ink-2">
+                  <span className="font-medium text-ink">Review notes: </span>
+                  {p.reviewNotes}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </Reveal>
   );
 }
 
