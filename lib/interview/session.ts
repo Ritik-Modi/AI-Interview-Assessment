@@ -190,7 +190,15 @@ export async function runTurn(
   // ─── start (first) or message ───
   const userText = event.action === 'message' ? event.text : GREETING_USER_MESSAGE;
   const afterCandidate = prior ? candidateSpoke(prior) : startRound(now);
-  const { state, directive } = nextInterviewerTurn(plan, afterCandidate, now);
+  // The reply rules need the turn the candidate answered (cut off or not).
+  const reply =
+    event.action === 'message'
+      ? {
+          text: userText,
+          lastInterviewerText: transcript.findLast((t) => t.speaker === 'ai')?.text ?? null,
+        }
+      : undefined;
+  const { state, directive } = nextInterviewerTurn(plan, afterCandidate, now, reply);
 
   // Claim the turn before writing anything, so a double submit can't fork it.
   const claimed = await saveRoundState(userId, interview.id, state, prior?.seq ?? null);

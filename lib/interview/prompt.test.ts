@@ -206,3 +206,70 @@ describe('warm-up prompts', () => {
     expect(text(msgs.at(-1)!)).toContain('The warm-up is over');
   });
 });
+
+describe('reply rules in the prompt', () => {
+  const CUT =
+    'Got it, thanks. How did you enforce tenant isolation at the database level--did you use …';
+  function afterIntro() {
+    let s = startRound(T0);
+    s = candidateSpoke(
+      interviewerTurnDone(
+        nextInterviewerTurn(pack.plan, s, T0).state,
+        { index: 1, text: 'Who are you?' },
+        T0,
+      ),
+    );
+    const r = nextInterviewerTurn(pack.plan, s, T0 + 10_000);
+    return candidateSpoke(
+      interviewerTurnDone(
+        r.state,
+        {
+          index: 3,
+          text: 'Got it, thanks. How did you enforce tenant isolation at the database level, did you use a tenant column?',
+        },
+        T0 + 10_000,
+      ),
+    );
+  }
+  const render = (reply: { text: string; lastInterviewerText: string }) => {
+    const r = nextInterviewerTurn(pack.plan, afterIntro(), T0 + 20_000, reply);
+    const msgs = buildTurnMessages({
+      transcript: [
+        { speaker: 'user', text: GREETING_USER_MESSAGE },
+        { speaker: 'ai', text: reply.lastInterviewerText },
+        { speaker: 'user', text: reply.text },
+      ],
+      pack,
+      state: r.state,
+      summary: EMPTY_SUMMARY,
+      directive: r.directive,
+      now: T0 + 20_000,
+    });
+    return text(msgs.at(-1)!);
+  };
+
+  it('a non-answer: take your time, repeat the question', () => {
+    const t = render({
+      text: 'Mm-hmm.',
+      lastInterviewerText: 'Got it. Did you use a tenant column?',
+    });
+    expect(t).toMatch(/not an answer[\s\S]*Take your time[\s\S]*repeat your last question/);
+    expect(t).toContain('Your question was: "How did you enforce tenant isolation');
+    expect(t).not.toContain('last question on this topic');
+  });
+
+  it('a cut-off question: ask it again in full', () => {
+    const t = render({ text: 'Mm-hmm.', lastInterviewerText: CUT });
+    expect(t).toMatch(
+      /cut off before you finished your question[\s\S]*ask that question again in full/,
+    );
+  });
+
+  it('a shallow answer: follow up before moving on', () => {
+    const t = render({
+      text: 'We used a college id.',
+      lastInterviewerText: 'Did you use a tenant column?',
+    });
+    expect(t).toMatch(/short or trailed off[\s\S]*Don't move on yet/);
+  });
+});

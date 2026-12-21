@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assessReply,
   buildRoundPlan,
   candidateSpoke,
   checkIdle,
   IDLE_RULES,
+  interviewerCut,
   interviewerTurnDone,
+  MAX_HOLDS,
   nextIdleInSec,
   nextInterviewerTurn,
   pickFundamentals,
   questionGist,
+  realWords,
   scoredFromTurn,
   startRound,
   type RoundPlan,
@@ -227,6 +231,10 @@ describe('state bookkeeping', () => {
     );
     expect(questionGist('Thanks for your time.')).toBe('Thanks for your time.');
     expect(questionGist(`${'x'.repeat(300)}?`)).toHaveLength(200);
+    // "Node.js" is not a sentence end.
+    expect(questionGist('Nice. Why Node.js and PostgreSQL for that SaaS?')).toBe(
+      'Why Node.js and PostgreSQL for that SaaS?',
+    );
   });
 });
 
@@ -258,5 +266,202 @@ describe('warm-up', () => {
     s = interviewerTurnDone(intro, { index: 3, text: 'Tell me about you?' }, sec(200));
     expect(scoredFromTurn(warm, s)).toBe(3);
     expect(scoredFromTurn(plan, null)).toBe(0);
+  });
+});
+
+// Replies from interviews 7d18f811 and 045a1426 (19 Dec).
+const CUT =
+  'Got it, thanks. How did you enforce tenant isolation at the database level--did you use …';
+const ANSWER =
+  'We keep each college in its own tenant, every table has a college_id column, and every query filters on it through one repository layer, so nothing can leak.';
+const HALF =
+  'So We embedded the student, uh, records into the college-specific, uh, college-specific jo-- so the user can only read data that is from that college or related to that college and have any foreign key.';
+
+describe('reply rules', () => {
+  const reply = (text: string, lastInterviewerText: string | null = 'What did you build?') => ({
+    text,
+    lastInterviewerText,
+  });
+
+  it('counts fillers, backchannels and single words as non-answers', () => {
+    for (const t of ['Mm-hmm.', 'طيب.', 'بعد', 'Okay.', 'Haan haan.', 'Umm', '', 'No.']) {
+      expect(assessReply(reply(t), 'project'), t).toEqual({
+        kind: 'non_answer',
+        hold: 'non_answer',
+      });
+    }
+    expect(realWords('Mm-hmm, okay so the cache')).toEqual(['so', 'the', 'cache']);
+  });
+
+  it('in wrap-up a one-word reply is an answer to "any questions?"', () => {
+    expect(assessReply(reply('No.'), 'wrap_up').hold).toBeNull();
+    expect(assessReply(reply('Mm-hmm.'), 'wrap_up').hold).toBe('non_answer');
+  });
+
+  it('marks short or trailing-off answers shallow', () => {
+    expect(assessReply(reply('I used Postgres.'), 'project').kind).toBe('shallow');
+    expect(assessReply(reply(HALF), 'project').kind).toBe('shallow');
+    expect(assessReply(reply(`${ANSWER} I am not sure about the rest`), 'project').kind).toBe(
+      'shallow',
+    );
+    expect(assessReply(reply(ANSWER), 'project')).toEqual({ kind: 'answer', hold: null });
+  });
+
+  it('spots an interviewer turn cut off before its question finished', () => {
+    expect(interviewerCut(CUT)).toBe('cut_off');
+    expect(interviewerCut('Got it. In the Campus …')).toBe('cut_off');
+    expect(interviewerCut('(interrupted before speaking)')).toBe('unheard');
+    // Cut after the question mark: the question was heard.
+    expect(interviewerCut('How did you scale it? Take your …')).toBe('cut_off');
+    expect(interviewerCut('Nice. How did you scale it? …')).toBeNull();
+    expect(interviewerCut('How did you scale it?')).toBeNull();
+    expect(interviewerCut(null)).toBeNull();
+    // A cut-off question holds even when the reply is a real answer.
+    expect(assessReply(reply(ANSWER, CUT), 'project').hold).toBe('cut_off');
+  });
+});
+
+describe('holds', () => {
+  /** The round in project 1 after its first question. */
+  function inProject() {
+    let s = exchange(plan, startRound(T0), T0).state;
+    s = exchange(plan, s, sec(20)).state;
+    s = exchange(plan, s, sec(40)).state; // project 1, q1
+    expect(s).toMatchObject({ phase: 1, questionsInPhase: 1 });
+    return s;
+  }
+
+  it('a non-answer repeats the question and uses none of the budget', () => {
+    const s = inProject();
+    const r = nextInterviewerTurn(plan, s, sec(50), {
+      text: 'Mm-hmm.',
+      lastInterviewerText: 'What did you build?',
+    });
+    expect(r.directive).toMatchObject({
+      kind: 'hold',
+      reason: 'non_answer',
+      phase: 1,
+      question: 'What did you build?',
+      questionsLeft: 3,
+    });
+    expect(r.state).toMatchObject({ phase: 1, questionsInPhase: 1, holds: 1 });
+    // The repeat replaces the question in the list instead of adding one.
+    const done = interviewerTurnDone(
+      r.state,
+      { index: 9, text: 'Take your time. What did you build first?' },
+      sec(52),
+    );
+    expect(done.questions).toHaveLength(s.questions.length);
+    expect(done.questions.at(-1)).toMatchObject({
+      text: 'What did you build first?',
+      turn: s.questions.at(-1)!.turn,
+    });
+    // A real answer afterwards continues as normal and clears the hold.
+    const next = nextInterviewerTurn(plan, candidateSpoke(done), sec(80), {
+      text: ANSWER,
+      lastInterviewerText: 'Take your time. What did you build first?',
+    });
+    expect(next.directive).toMatchObject({
+      kind: 'continue',
+      phase: 1,
+      questionsLeft: 2,
+      probe: false,
+    });
+    expect(next.state.holds).toBe(0);
+  });
+
+  it('a cut-off question is asked again before moving on, even at the end of a phase', () => {
+    let s = inProject();
+    for (let i = 0; i < 3; i++) s = exchange(plan, s, sec(60 + i * 10)).state; // q2–q4
+    expect(s.questionsInPhase).toBe(4);
+    const r = nextInterviewerTurn(plan, s, sec(100), { text: ANSWER, lastInterviewerText: CUT });
+    expect(r.directive).toMatchObject({ kind: 'hold', reason: 'cut_off', phase: 1 });
+  });
+
+  it(`stops holding after ${MAX_HOLDS} turns in a row`, () => {
+    let s = inProject();
+    for (let i = 0; i < MAX_HOLDS; i++) {
+      const r = nextInterviewerTurn(plan, s, sec(50 + i * 5), {
+        text: 'Okay.',
+        lastInterviewerText: 'Q?',
+      });
+      expect(r.directive.kind).toBe('hold');
+      s = candidateSpoke(
+        interviewerTurnDone(r.state, { index: 10 + i, text: 'Q?' }, sec(51 + i * 5)),
+      );
+    }
+    const r = nextInterviewerTurn(plan, s, sec(70), { text: 'Okay.', lastInterviewerText: 'Q?' });
+    expect(r.directive.kind).toBe('continue');
+  });
+
+  it('does not hold when the round is over time', () => {
+    const s = inProject();
+    const r = nextInterviewerTurn(plan, s, sec(18 * 60), {
+      text: 'Mm-hmm.',
+      lastInterviewerText: CUT,
+    });
+    expect(r.directive).toMatchObject({ kind: 'open_phase', phase: 5 });
+  });
+
+  it('states saved before holds existed still work', () => {
+    const old: RoundState = { ...inProject() };
+    delete old.holds;
+    delete old.probedPhase;
+    const r = nextInterviewerTurn(plan, old, sec(50), {
+      text: 'Hmm.',
+      lastInterviewerText: 'Q?',
+    });
+    expect(r.state.holds).toBe(1);
+  });
+});
+
+describe('follow-ups on shallow answers', () => {
+  function atLastProjectQuestion() {
+    let s = exchange(plan, startRound(T0), T0).state;
+    s = exchange(plan, s, sec(20)).state;
+    for (let i = 0; i < 4; i++) s = exchange(plan, s, sec(40 + i * 20)).state;
+    expect(s).toMatchObject({ phase: 1, questionsInPhase: 4 });
+    return s;
+  }
+
+  it('a half-finished answer to the last question gets one follow-up before the topic closes', () => {
+    const s = atLastProjectQuestion();
+    const r = nextInterviewerTurn(plan, s, sec(130), { text: HALF, lastInterviewerText: 'Q?' });
+    expect(r.directive).toMatchObject({ kind: 'continue', phase: 1, probe: true });
+    expect(r.state.probedPhase).toBe(1);
+    // Only one extra per phase.
+    const s2 = candidateSpoke(
+      interviewerTurnDone(r.state, { index: 20, text: 'Can you finish that?' }, sec(132)),
+    );
+    const r2 = nextInterviewerTurn(plan, s2, sec(150), {
+      text: 'So the user only reads it.',
+      lastInterviewerText: 'Can you finish that?',
+    });
+    expect(r2.directive).toMatchObject({ kind: 'open_phase', phase: 2 });
+  });
+
+  it('a full answer closes the topic as before', () => {
+    const r = nextInterviewerTurn(plan, atLastProjectQuestion(), sec(130), {
+      text: ANSWER,
+      lastInterviewerText: 'Q?',
+    });
+    expect(r.directive).toMatchObject({ kind: 'open_phase', phase: 2 });
+  });
+
+  it('asks for a follow-up mid-topic too', () => {
+    let s = exchange(plan, startRound(T0), T0).state;
+    s = exchange(plan, s, sec(20)).state;
+    s = exchange(plan, s, sec(40)).state;
+    const r = nextInterviewerTurn(plan, s, sec(60), {
+      text: 'I used Postgres for it.',
+      lastInterviewerText: 'Q?',
+    });
+    expect(r.directive).toMatchObject({ kind: 'continue', probe: true, questionsLeft: 2 });
+  });
+
+  it('no follow-up in wrap-up or when the round is over time', () => {
+    const s = atLastProjectQuestion();
+    const r = nextInterviewerTurn(plan, s, sec(18 * 60), { text: HALF, lastInterviewerText: 'Q?' });
+    expect(r.directive).toMatchObject({ kind: 'open_phase', phase: 5 });
   });
 });

@@ -13,7 +13,7 @@
 
 import type { ModelMessage } from 'ai';
 import type { ContextPack } from './context-pack';
-import type { Directive, PhasePlan, RoundPlan, RoundState } from './round';
+import type { Directive, HoldReason, PhasePlan, RoundPlan, RoundState } from './round';
 import { RECENT_TURNS, type RoundSummary } from './summary';
 
 export const INTERVIEWER_NAME = 'Alex';
@@ -129,6 +129,19 @@ function afterWarmUp(pack: ContextPack, phase: number): boolean {
   return pack.plan.phases[phase - 1]?.kind === 'warm_up';
 }
 
+/** What a hold turn must do: repeat or finish the last question instead of moving on. */
+function holdInstruction(reason: HoldReason, question: string | null): string {
+  const q = question ? ` Your question was: "${neutralizeTags(question)}"` : '';
+  switch (reason) {
+    case 'non_answer':
+      return `Their reply was only a filler or a word or two, not an answer, so don't treat it as one and don't move on. Say something short and kind like "Take your time.", then repeat your last question or rephrase it more simply.${q}`;
+    case 'cut_off':
+      return `Your last turn was cut off before you finished your question, so they never heard all of it. If they said something new, acknowledge it in a few words. Then ask that question again in full, in fresh words if it helps (if it was your greeting, introduce yourself again briefly first). Don't move to a new question.${q}`;
+    case 'unheard':
+      return `They spoke over your last turn before any of it played, so they heard none of it. Respond to what they just said, then ask the question you meant to ask, adjusted to what they added (if it was your greeting, introduce yourself briefly first). Don't move to a new topic.${q}`;
+  }
+}
+
 /** The directive as instructions for the next turn. */
 export function renderDirective(
   directive: Directive,
@@ -167,13 +180,19 @@ export function renderDirective(
     );
     if (directive.overrun)
       lines.push('The interview is running over time, so remaining topics are skipped.');
+  } else if (directive.kind === 'hold') {
+    lines.push(holdInstruction(directive.reason, directive.question));
+  } else if (directive.probe) {
+    lines.push(
+      `Stay on: ${p.label}. Their last answer was short or trailed off. Follow up on it before anything new: ask them to finish the thought, explain how it worked, or give a concrete example. Don't move on yet and don't repeat a question already asked.`,
+    );
   } else {
     lines.push(
-      `Stay on: ${p.label}. Follow up on their last answer, or ask a new question within this topic. Don't repeat a question already asked.`,
+      `Stay on: ${p.label}. If their last answer was vague, unfinished or left an open probe on this topic, follow up on it; otherwise ask a new question within this topic. Don't repeat a question already asked.`,
     );
   }
   lines.push(phaseGuidance(p, pack));
-  if (directive.questionsLeft === 0 && p.kind !== 'wrap_up') {
+  if (directive.kind !== 'hold' && directive.questionsLeft === 0 && p.kind !== 'wrap_up') {
     lines.push('This is the last question on this topic.');
   }
   lines.push(
