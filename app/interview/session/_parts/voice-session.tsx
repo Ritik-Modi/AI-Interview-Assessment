@@ -402,7 +402,10 @@ export function VoiceSession({ onUnavailable }: { onUnavailable: () => void }) {
       </AnimatePresence>
 
       {/* ─── Stage + transcript ─── */}
-      <main className="mx-auto grid w-full max-w-[1320px] flex-1 gap-6 p-3 sm:p-6 lg:h-[calc(100dvh-3.5rem)] lg:grid-cols-[minmax(0,1fr)_380px]">
+      {/* lg: a fixed-height row. As a flex-1 item its height would be ignored and
+          the row would grow with the transcript; flex-none keeps the height, and
+          the minmax(0,1fr) row lets the transcript scroll inside it. */}
+      <main className="mx-auto grid w-full max-w-[1320px] flex-1 gap-6 p-3 sm:p-6 lg:h-[calc(100dvh-3.5rem)] lg:flex-none lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-[minmax(0,1fr)]">
         <section
           aria-label="Interview stage"
           className="relative flex min-h-[calc(100dvh-5.5rem)] flex-col overflow-hidden rounded-3xl border bg-gradient-to-br from-brand-blue-soft via-brand-violet-soft to-brand-pink-soft shadow-soft lg:min-h-0"
@@ -432,7 +435,7 @@ export function VoiceSession({ onUnavailable }: { onUnavailable: () => void }) {
                   <DrawerTitle className="font-display text-lg">Live transcript</DrawerTitle>
                   <DrawerDescription>Everything said so far in this interview.</DrawerDescription>
                 </DrawerHeader>
-                <TranscriptList items={turns} className="h-[60dvh] px-4 pb-6" />
+                <TranscriptList items={turns} className="h-[60dvh] min-h-0 px-4 pb-6" />
               </DrawerContent>
             </Drawer>
           </div>
@@ -663,7 +666,7 @@ export function VoiceSession({ onUnavailable }: { onUnavailable: () => void }) {
               {turns.length} {turns.length === 1 ? 'turn' : 'turns'}
             </span>
           </div>
-          <TranscriptList items={turns} className="flex-1 px-5 py-4" />
+          <TranscriptList items={turns} className="min-h-0 flex-1 px-5 py-4" />
         </aside>
       </main>
 

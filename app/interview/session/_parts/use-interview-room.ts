@@ -84,6 +84,8 @@ export function useInterviewRoom(interviewId: string | null, opts: Options = {})
   const qualityRef = useRef<Quality>('unknown');
   const levelsRef = useRef<Levels>({ mic: 0, agent: 0 });
   const micEnabledRef = useRef(true);
+  /** The worker's agent state, for the heard-gap meter's reply boundaries. */
+  const agentStateRef = useRef<AgentState>(null);
   const onGapRef = useRef(opts.onHeardGap);
   useEffect(() => {
     onGapRef.current = opts.onHeardGap;
@@ -119,7 +121,7 @@ export function useInterviewRoom(interviewId: string | null, opts: Options = {})
       const l = levelsRef.current;
       l.mic += (Math.min(1, mic * 5) - l.mic) * 0.5;
       l.agent += (Math.min(1, agent * 5) - l.agent) * 0.5;
-      const gap = meter.sample(performance.now(), mic, agent);
+      const gap = meter.sample(performance.now(), mic, agent, agentStateRef.current);
       if (gap !== null) onGapRef.current?.(Math.round(gap), qualityRef.current);
     }, 20);
     return () => window.clearInterval(id);
@@ -150,7 +152,10 @@ export function useInterviewRoom(interviewId: string | null, opts: Options = {})
   const readAgent = useCallback((p: Participant) => {
     const a = p.attributes;
     const state = a[ATTR_AGENT_STATE] as AgentState | undefined;
-    if (state) setAgentState(state);
+    if (state) {
+      agentStateRef.current = state;
+      setAgentState(state);
+    }
     if (a[ATTR_PHASE]) setPhase(a[ATTR_PHASE]);
     if (a[ATTR_ENDED] && !endedRef.current) {
       endedRef.current = true;
@@ -225,6 +230,7 @@ export function useInterviewRoom(interviewId: string | null, opts: Options = {})
         })
         .on(RoomEvent.ParticipantDisconnected, () => {
           setAgentPresent(!!agentOf(room));
+          agentStateRef.current = null;
           setAgentState(null);
         })
         .on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
@@ -260,6 +266,7 @@ export function useInterviewRoom(interviewId: string | null, opts: Options = {})
           agentNodeRef.current = null;
           micNodeRef.current = null;
           setAgentPresent(false);
+          agentStateRef.current = null;
           setAgentState(null);
           if (leavingRef.current || endedRef.current || signal.aborted) return;
           // We hung up ourselves (leave, unmount, page close).
