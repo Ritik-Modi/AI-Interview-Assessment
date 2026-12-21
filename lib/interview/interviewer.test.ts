@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 let model: MockLanguageModelV4;
 vi.mock('@/lib/ai/models', () => ({ modelFor: () => model }));
 
-const { streamInterviewerTurn } = await import('./interviewer');
+const { streamInterviewerTurn, summarizeTurns } = await import('./interviewer');
 
 const MESSAGES = [{ role: 'user' as const, content: 'I built a portal.' }];
 
@@ -56,5 +56,35 @@ describe('streamInterviewerTurn', () => {
       },
     });
     await expect(collect(streamInterviewerTurn('system', MESSAGES))).rejects.toThrow('down');
+  });
+});
+
+describe('summarizeTurns', () => {
+  it('tells the note-taker that fillers are not answers and "…" lines were cut off', async () => {
+    let call: { prompt: unknown } | undefined;
+    model = new MockLanguageModelV4({
+      doGenerate: async (opts) => {
+        call = opts as { prompt: unknown };
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({ claims: [], openProbes: ['tenant isolation'] }),
+            },
+          ],
+          finishReason: { unified: 'stop', raw: 'stop' },
+          usage,
+          warnings: [],
+        };
+      },
+    });
+    const out = await summarizeTurns({ v: 1, claims: [], openProbes: [], coveredThrough: -1 }, [
+      { speaker: 'ai', text: 'How did you enforce tenant isolation …' },
+      { speaker: 'user', text: 'Mm-hmm.' },
+    ]);
+    expect(out.openProbes).toEqual(['tenant isolation']);
+    const sent = JSON.stringify(call!.prompt);
+    expect(sent).toMatch(/only a filler or one word.{0,40}is not an answer/);
+    expect(sent).toContain('was cut off');
   });
 });

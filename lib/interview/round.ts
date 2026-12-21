@@ -15,9 +15,18 @@
 // Idle rules (plan §10.2), counted from the end of the interviewer's last
 // turn while waiting for the candidate: 20 s → gentle nudge, 60 s →
 // check-in, 3 min → end the session (saved).
+//
+// Reply rules (assessReply): a reply that is only a filler or one word
+// ("Mm-hmm.", "Okay.") is not an answer, and a reply to an interviewer turn
+// that was cut off before its question finished needs that question asked
+// again. Both "hold" the round: the next turn repeats the question and uses
+// none of the phase's question budget (at most MAX_HOLDS turns in a row).
+// A short or unfinished answer earns one extra follow-up per phase before
+// the phase closes.
 // =====================================================================
 
 import type { InterviewType } from '@/lib/db/schema';
+import { classifyUtterance } from '@/lib/voice/fillers';
 
 export type PhaseKind = 'warm_up' | 'intro' | 'project' | 'fundamentals' | 'problem' | 'wrap_up';
 
@@ -66,7 +75,25 @@ export type RoundState = {
   /** Questions asked so far, in code (part of the running interview state). */
   questions: AskedQuestion[];
   ended: { reason: EndReason; at: number } | null;
+  /**
+   * Hold turns in a row (see HoldReason); the current interviewer turn is a
+   * hold while this is above 0. Missing in states saved before it existed.
+   */
+  holds?: number;
+  /** Phase index whose one extra follow-up (for a shallow answer) was used. */
+  probedPhase?: number;
 };
+
+/**
+ * Why the next interviewer turn repeats the last question instead of moving on:
+ *   non_answer — the reply was only a filler or a single word;
+ *   cut_off    — the candidate heard the turn only up to the middle of its question;
+ *   unheard    — the candidate spoke over the turn before any of it played.
+ */
+export type HoldReason = 'non_answer' | 'cut_off' | 'unheard';
+
+/** Hold turns allowed in a row; after that a reply counts as an answer, so the round can't stall. */
+export const MAX_HOLDS = 2;
 
 /** What the next interviewer turn must do. Rendered into words by prompt.ts. */
 export type Directive =
@@ -81,8 +108,25 @@ export type Directive =
       totalSecondsLeft: number;
       /** The phase was entered early because the round ran over time. */
       overrun: boolean;
+      /** The last answer was short or unfinished: follow up on it before anything new. */
+      probe: boolean;
+    }
+  | {
+      kind: 'hold';
+      reason: HoldReason;
+      phase: number;
+      phaseCount: number;
+      plan: PhasePlan;
+      /** The question to repeat or finish (as generated, even if it was not all heard). */
+      question: string | null;
+      questionsLeft: number;
+      phaseSecondsLeft: number;
+      totalSecondsLeft: number;
     }
   | { kind: 'close'; reason: EndReason };
+
+/** What the candidate just said, and the interviewer turn they were answering. */
+export type ReplyContext = { text: string; lastInterviewerText: string | null };
 
 export type IdleAction = 'none' | 'nudge' | 'check_in' | 'end';
 
@@ -249,11 +293,17 @@ export function candidateSpoke(state: RoundState): RoundState {
  * Decide the next interviewer turn and count it. Moves to the next phase when
  * the current one is out of questions or time, jumps to wrap-up when the
  * round runs long, and closes the interview after wrap-up or past the hard cap.
+ *
+ * With `reply` (the candidate's answer and the turn it answered) it also
+ * applies the reply rules: a non-answer or a cut-off question holds the round
+ * (same phase, no question used, the question is repeated), and a shallow
+ * answer gets one extra follow-up before the phase closes.
  */
 export function nextInterviewerTurn(
   plan: RoundPlan,
   state: RoundState,
   now: number,
+  reply?: ReplyContext,
 ): { state: RoundState; directive: Directive } {
   if (state.ended) return { state, directive: { kind: 'close', reason: state.ended.reason } };
 
@@ -264,17 +314,53 @@ export function nextInterviewerTurn(
 
   const last = plan.phases.length - 1;
   const wrapUpAt = plan.totalBudgetSec - plan.phases[last].budgetSec;
+  const overTime = state.phase < last && elapsed >= wrapUpAt;
+  const current = plan.phases[state.phase];
+  const assessed = reply ? assessReply(reply, current.kind) : null;
+  const holds = state.holds ?? 0;
+
+  if (assessed?.hold && !overTime && holds < MAX_HOLDS) {
+    const next: RoundState = {
+      ...state,
+      seq: state.seq + 1,
+      awaitingSince: null,
+      idleLevel: 0,
+      holds: holds + 1,
+    };
+    const asked = state.questions.at(-1);
+    return {
+      state: next,
+      directive: {
+        kind: 'hold',
+        reason: assessed.hold,
+        phase: state.phase,
+        phaseCount: plan.phases.length,
+        plan: current,
+        question: asked && asked.phase === state.phase ? asked.text : null,
+        questionsLeft: Math.max(0, current.maxQuestions - state.questionsInPhase),
+        phaseSecondsLeft: Math.max(0, current.budgetSec - secs(now - state.phaseStartedAt)),
+        totalSecondsLeft: Math.max(0, plan.totalBudgetSec - elapsed),
+      },
+    };
+  }
+
   let phase = state.phase;
   let phaseStartedAt = state.phaseStartedAt;
   let questionsInPhase = state.questionsInPhase;
+  let probedPhase = state.probedPhase;
   let opened = phase === 0 && questionsInPhase === 0;
   let overrun = false;
 
-  const current = plan.phases[phase];
-  const phaseDone =
+  const shallow = assessed?.kind === 'shallow' && PROBE_PHASES.has(current.kind);
+  let phaseDone =
     questionsInPhase >= current.maxQuestions || secs(now - phaseStartedAt) >= current.budgetSec;
+  if (phaseDone && shallow && !overTime && probedPhase !== phase) {
+    // One extra follow-up so the topic isn't closed on a half-finished answer.
+    phaseDone = false;
+    probedPhase = phase;
+  }
 
-  if (phase < last && elapsed >= wrapUpAt) {
+  if (overTime) {
     // Over time: skip whatever is left and wrap up.
     phase = last;
     overrun = state.phase + 1 < last || !phaseDone;
@@ -303,6 +389,8 @@ export function nextInterviewerTurn(
     questionsInPhase: questionsInPhase + 1,
     awaitingSince: null,
     idleLevel: 0,
+    holds: 0,
+    probedPhase,
   };
   return {
     state: next,
@@ -315,8 +403,73 @@ export function nextInterviewerTurn(
       phaseSecondsLeft: Math.max(0, p.budgetSec - secs(now - phaseStartedAt)),
       totalSecondsLeft: Math.max(0, plan.totalBudgetSec - elapsed),
       overrun,
+      probe: !opened && shallow,
     },
   };
+}
+
+// ─── reply rules ────────────────────────────────────────────────────────
+
+/** Phases where a shallow answer earns a follow-up. */
+const PROBE_PHASES = new Set<PhaseKind>(['intro', 'project', 'fundamentals', 'problem']);
+
+/** Fewer real words than this is a shallow answer. */
+export const SHALLOW_WORDS = 12;
+
+/** Saved for an interviewer turn the candidate spoke over before any of it played (session.ts). */
+const UNHEARD_TEXT = '(interrupted before speaking)';
+
+/**
+ * How much of an interviewer turn the candidate heard, from its saved text.
+ * After a barge-in the worker keeps only the heard part, ending in " …"
+ * (recordHeardReply in session.ts). A cut that comes after the question mark
+ * still delivered the question, so it is not counted as cut off.
+ */
+export function interviewerCut(text: string | null): 'cut_off' | 'unheard' | null {
+  if (!text) return null;
+  const t = text.trim();
+  if (t === UNHEARD_TEXT) return 'unheard';
+  if (!t.endsWith('…')) return null;
+  const heard = t.slice(0, -1).trimEnd();
+  if (!heard) return 'unheard';
+  return /\?["'”’)]*$/.test(heard) ? null : 'cut_off';
+}
+
+/** Words that carry content: not fillers or acknowledgements ("um", "haan", "okay"). */
+export function realWords(text: string): string[] {
+  return text
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+    .filter((w) => w && classifyUtterance(w) === 'speech');
+}
+
+/** An answer that trails off ("…college-specific jo-- so") or hedges ("I'm not sure"). */
+const UNFINISHED =
+  /(\p{L}(--|—)(\s|$))|((--|—|\.\.\.|…)\s*$)|\b(i don'?t know|not sure|no idea)\b/iu;
+
+export type ReplyAssessment = {
+  /** non_answer: only fillers or one word; shallow: short or unfinished; answer: anything else. */
+  kind: 'non_answer' | 'shallow' | 'answer';
+  /** Set when the next turn should repeat the question instead of moving on. */
+  hold: HoldReason | null;
+};
+
+/**
+ * Applies the reply rules to one candidate reply. In wrap-up a one-word
+ * reply ("No.", "Thanks.") is a real answer to "any questions?"; only pure
+ * fillers hold there.
+ */
+export function assessReply(reply: ReplyContext, phaseKind: PhaseKind): ReplyAssessment {
+  const kind = classifyUtterance(reply.text);
+  const words = kind === 'speech' ? realWords(reply.text) : [];
+  const nonAnswer = phaseKind === 'wrap_up' ? words.length === 0 : words.length <= 1;
+  const cut = interviewerCut(reply.lastInterviewerText);
+  const assessed: ReplyAssessment['kind'] = nonAnswer
+    ? 'non_answer'
+    : words.length < SHALLOW_WORDS || UNFINISHED.test(reply.text)
+      ? 'shallow'
+      : 'answer';
+  return { kind: assessed, hold: cut ?? (nonAnswer ? 'non_answer' : null) };
 }
 
 /**
@@ -329,21 +482,21 @@ export function interviewerTurnDone(
   now: number,
 ): RoundState {
   if (state.ended) return state;
-  return {
-    ...state,
-    seq: state.seq + 1,
-    awaitingSince: now,
-    questions: [
-      ...state.questions,
-      { phase: state.phase, turn: turn.index, text: questionGist(turn.text) },
-    ],
-  };
+  const text = questionGist(turn.text);
+  const prev = state.questions.at(-1);
+  // A hold turn asks the last question again: update it rather than list it twice.
+  const questions =
+    state.holds && prev?.phase === state.phase
+      ? [...state.questions.slice(0, -1), { ...prev, text }]
+      : [...state.questions, { phase: state.phase, turn: turn.index, text }];
+  return { ...state, seq: state.seq + 1, awaitingSince: now, questions };
 }
 
 /** The question part of an interviewer turn, cut to 200 characters. */
 export function questionGist(text: string): string {
   const clean = text.replace(/\s+/g, ' ').trim();
-  const sentences = clean.match(/[^.!?]+[.!?]*/g) ?? [clean];
+  // A sentence ends at . ! or ? followed by a space, so "Node.js" stays whole.
+  const sentences = clean.split(/(?<=[.!?])\s+/);
   const asked = sentences.map((s) => s.trim()).filter((s) => s.includes('?'));
   const gist = (asked.length ? asked.join(' ') : (sentences.at(-1) ?? clean)).trim();
   return gist.length > 200 ? `${gist.slice(0, 199)}…` : gist;
