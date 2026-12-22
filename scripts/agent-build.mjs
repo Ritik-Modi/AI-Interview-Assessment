@@ -15,7 +15,12 @@ const result = await build({
   target: 'node22',
   packages: 'external',
   // 'server-only' throws outside React Server Components; the worker is server code.
-  alias: { 'server-only': path.resolve('test/server-only-stub.ts') },
+  // 'next/server' is only used for after() in lib/analytics/server.ts; the worker has no
+  // request scope, so a stub keeps the whole Next package out of the VM.
+  alias: {
+    'server-only': path.resolve('test/server-only-stub.ts'),
+    'next/server': path.resolve('agent/next-server-stub.ts'),
+  },
   outfile: 'agent/dist/main.mjs',
   metafile: true,
   logLevel: 'warning',
