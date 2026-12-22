@@ -1,6 +1,23 @@
 # Build tasks (one T3 thread per task, run in order)
 
-Source of truth: [BUILD-PLAN-v2.md](./BUILD-PLAN-v2.md) (called "the plan" below; § numbers refer to it). Each thread does exactly one task, commits on `main` in this checkout, pushes `main` to `origin` once the checks pass, ticks its box here, and adds a short "Handoff" note under the task: what was built, how to run it, and what the next task must know.
+Source of truth: [BUILD-PLAN-v2.md](./BUILD-PLAN-v2.md) (called "the plan" below; § numbers refer to it). Each thread does exactly one task, commits on its milestone's stage branch (see "Branches" below), pushes that branch to `origin` once the checks pass, ticks its box here, and adds a short "Handoff" note under the task: what was built, how to run it, and what the next task must know.
+
+## Branches (decided 22 Dec 2026)
+
+`main` is production: Vercel deploys it to the live InterviewAI app. No task commits straight to `main`.
+
+| Branch | Tasks |
+|---|---|
+| `stage/m2-coding-voice` | T13–T16b |
+| `stage/m3-skill-map` | T17–T21 |
+| `stage/m4-launch` | T22–T29 |
+| `stage/m5-post-launch` | T30–T38 |
+
+- A task thread checks out its milestone's stage branch, pulls it, commits there and pushes it. Vercel builds a preview URL for every push; test there.
+- When a milestone's exit check passes, Ritik merges its stage branch into `main`. That merge is the only thing that changes production.
+- Before starting the next milestone, merge `main` into its stage branch so it has the previous milestone and any hotfixes.
+- Small fixes to what is live (M1 voice, M0) go on a short `fix/<name>` branch off `main` and merge back, as before. Then merge `main` into the open stage branch.
+- Never run migrations from a stage branch against the production database. Vercel Preview deploys already use the Neon `preview` branch and migrate it in their build (`docs/DEPLOY.md`); only `main` touches Neon `main`. All stage branches share Neon `preview`, so finish one milestone's migrations before starting the next.
 
 Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings or a review. The thread builds everything it can without that input, then stops and lists the exact steps left for Ritik.
 
@@ -233,12 +250,17 @@ Tasks marked 👤 need Ritik for an account, a credential, a payment, recordings
     - **Tests:** `round.test.ts` (transitions, overrun, hard cap, idle), `context-pack`, `summary`, `prompt` unit tests; `lib/db/repo/round.int.test.ts` (conditional saves, A cannot write B) and `lib/interview/session.int.test.ts` (full round to completion, idle end, hard cap, conflict, replay, pack extraction, summary) with the models mocked. A live smoke on Groq gpt-oss-20b kept to the phases and used the project cards.
     - **For T8+:** `round_state.questions[].turn` gives the transcript turn index and phase of each question; `ended.reason` tells an idle or time-capped interview from a finished one. **For T11:** call `runTurn` per event; the worker supplies `now`, and the idle check uses VAD silence instead of the client timer. **For T12:** the hard cap is enforced only when a request arrives; an abandoned tab with no requests stays `in_progress` until a sweep calls `checkIdle`.
 
-- [ ] **T8 Rubric reports v2 with cited turns**
+- [x] **T8 Rubric reports v2 with cited turns**
   - `rubrics` and `rubric_scores` tables. Rubric definitions with 1–4 anchors per item for the technical screen and the coding round.
   - The report model returns per-item scores and claims, each citing transcript turn IDs. Code checks that every quoted span exists and drops claims that fail. The total is computed in code. Temperature 0.
   - Report page shows the rubric, the cited evidence and "insufficient evidence" for empty or off-topic interviews. Users can flag a wrong claim.
   - "Ask the interviewer about this report" chat, grounded in the transcript and the report.
   - Tests: quote verification, total calculation, and prompt-injection fixtures from §10.5 (with a mock model).
+  - **Handoff (T8, written 22 Dec from commit `0832ead`, merged in `d0e8ae9`)**
+    - Data: migration `0005_rubric_reports` adds `rubrics`, `rubric_scores` and `report_flags`. `code_submissions.kind` separates Run from Submit. `feedback` gets `rubric_id`, `insufficient_evidence`, `injection_suspected` and `claims_total`/`claims_dropped`.
+    - Logic in `lib/report/`: rubric definitions with 1–4 anchors (`rubrics.ts`), evidence refs `T<n>` (turns) and `S<n>` (submissions) (`evidence.ts`), quote checks (`verify.ts`), weighted total in code (`score.ts`), temperature 0. `service.ts` is the entry point.
+    - Report page shows rubric items, cited quotes with turn excerpts, the insufficient-evidence state, claim flags (`/feedback/flags`) and the ask-the-interviewer chat (`/feedback/chat`).
+    - Tests: `lib/report/*.test.ts`, `lib/db/repo/reports.int.test.ts` (ownership), `e2e/report.spec.ts`.
 
 - [x] **T9 Evaluation harness (golden set)**
   - `evals/`: a runner that grades a set of transcripts N times, reports per-item agreement with hand grades, score spread, and quote-validity rate. Results go to `docs/NOTES.md`.
